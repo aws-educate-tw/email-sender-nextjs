@@ -37,6 +37,30 @@ import cn from "classnames";
 import InsertButtonDialog from "@/app/ui/emailService/insert-button-dialog";
 import "./styles.scss";
 
+const RsvpLink = Link.extend({
+  addAttributes() {
+    const rsvpAttributes = [
+      "data-button-type",
+      "data-campaign-id",
+      "data-campaign-name",
+      "data-campaign-start",
+      "data-campaign-end",
+      "data-campaign-place",
+      "data-deadline",
+    ];
+
+    return {
+      ...this.parent?.(),
+      ...Object.fromEntries(
+        rsvpAttributes.map(attribute => [
+          attribute,
+          { default: null, parseHTML: (element: HTMLElement) => element.getAttribute(attribute) },
+        ])
+      ),
+    };
+  },
+});
+
 const ToolbarButton = ({
   icon,
   onClick,
@@ -274,7 +298,7 @@ export default function TipTap({ onChange, content, onCampaignInserted }: TipTap
       Underline,
       BulletList,
       ListItem,
-      Link.configure({
+      RsvpLink.configure({
         openOnClick: false,
         autolink: true,
         HTMLAttributes: {

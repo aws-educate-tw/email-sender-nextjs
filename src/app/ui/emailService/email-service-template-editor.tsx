@@ -32,8 +32,10 @@ export default function EmailServiceTemplateEditor({
   const [saveButtonState, setSaveButtonState] = useState<"idle" | "saved" | "error">("idle");
   const [isUploading, setIsUploading] = useState(false);
   const [hasChanges, setHasChanges] = useState(false);
+  const [rsvpError, setRsvpError] = useState<string | null>(null);
 
   useEffect(() => {
+    setRsvpError(null);
     if (templateFileUrl) {
       fetch(templateFileUrl)
         .then(response => response.text())
@@ -54,6 +56,7 @@ export default function EmailServiceTemplateEditor({
   const handleContentChange = (newContent: string) => {
     setContent(newContent);
     setHasChanges(newContent !== originalContent);
+    setRsvpError(null);
     if (saveButtonState === "saved") {
       setSaveButtonState("idle");
     }
@@ -153,14 +156,45 @@ export default function EmailServiceTemplateEditor({
     return doc.body.innerHTML;
   };
 
+  const validateRsvpDeadlines = () => {
+    const template = document.createElement("template");
+    template.innerHTML = content;
+    const rsvpButtons = template.content.querySelectorAll(
+      'a[data-button-type="campaign-attendance"][data-deadline], a[data-campaign-id][data-deadline]'
+    );
+    const now = Date.now();
+    const expiredButton = Array.from(rsvpButtons).find(button => {
+      // The insert dialog stores local time as YYYY-MM-DD HH:mm.
+      const deadline = button.getAttribute("data-deadline")?.trim() ?? "";
+      return Date.parse(deadline.replace(" ", "T")) <= now;
+    });
+
+    if (!expiredButton) {
+      setRsvpError(null);
+      return true;
+    }
+
+    const campaign =
+      expiredButton.getAttribute("data-campaign-name")?.trim() ||
+      expiredButton.getAttribute("data-campaign-id")?.trim();
+    const eventLabel = campaign ? `The RSVP event “${campaign}”` : "An RSVP event in this template";
+    setRsvpError(
+      `${eventLabel} has an expired response deadline. Remove its RSVP button or use an event or template with a valid deadline.`
+    );
+    setSaveButtonState("idle");
+    return false;
+  };
+
   const handleUpload = async () => {
+    if (!validateRsvpDeadlines()) return false;
+
     if (!templateName || templateName.trim() === "") {
       console.error("Template name is required");
       setSaveButtonState("error");
       setTimeout(() => {
         setSaveButtonState("idle");
       }, 3000);
-      return;
+      return false;
     }
 
     const saveFileName = templateName.trim();
@@ -190,9 +224,8 @@ export default function EmailServiceTemplateEditor({
       setTimeout(() => {
         setSaveButtonState("idle");
       }, 3000);
-      return;
-    } finally {
       setIsUploading(false);
+      return false;
     }
 
     const html = `
@@ -217,8 +250,10 @@ export default function EmailServiceTemplateEditor({
         method: "POST",
         body: formData,
       });
+      if (!response.ok) {
+        throw new Error(`Upload failed: ${response.status}`);
+      }
       const result = await response.json();
-      setIsUploading(false);
 
       // Show "Saved" button state
       setSaveButtonState("saved");
@@ -236,12 +271,16 @@ export default function EmailServiceTemplateEditor({
       if (onSave) {
         onSave(templateFileName, templateFileId, templateFileUrl);
       }
+      return true;
     } catch (error) {
       console.error("Upload failed:", error);
       setSaveButtonState("error");
       setTimeout(() => {
         setSaveButtonState("idle");
       }, 3000);
+      return false;
+    } finally {
+      setIsUploading(false);
     }
   };
 
@@ -250,10 +289,10 @@ export default function EmailServiceTemplateEditor({
     handleUpload();
   };
 
-  const handleNextClick = () => {
-    // If there are changes, save first
-    if (hasChanges && saveButtonState !== "saved") {
-      handleUpload();
+  const handleNextClick = async () => {
+    if (hasChanges) {
+      if (!(await handleUpload())) return;
+    } else if (!validateRsvpDeadlines()) {
       return;
     }
 
@@ -277,6 +316,11 @@ export default function EmailServiceTemplateEditor({
           onCampaignInserted={onCampaignInserted}
         />
       </div>
+      {rsvpError && (
+        <p role="alert" className="my-3 text-sm font-medium text-red-700">
+          {rsvpError}
+        </p>
+      )}
       <div className="flex flex-wrap justify-end gap-3 items-center h-12">
         {/* Template Name Input */}
         <div className="relative flex items-center w-60 h-full">
@@ -327,15 +371,10 @@ export default function EmailServiceTemplateEditor({
         {/* Next Button */}
         <button
           onClick={handleNextClick}
-          disabled={hasChanges && saveButtonState !== "saved"}
-          className={cn(
-            "flex items-center gap-2 rounded-md px-4 py-3 text-base font-medium text-white transition-colors",
-            hasChanges && saveButtonState !== "saved"
-              ? "bg-gray-400 cursor-not-allowed"
-              : "bg-[#1a2f4a] hover:bg-[#1a2f4a]/90"
-          )}
+          disabled={isUploading}
+          className="flex items-center gap-2 rounded-md bg-[#1a2f4a] px-4 py-3 text-base font-medium text-white transition-colors hover:bg-[#1a2f4a]/90 disabled:cursor-not-allowed disabled:bg-gray-400"
         >
-          {hasChanges && saveButtonState !== "saved" ? "Save First" : "Next"}
+          Next
           <ArrowRight className="w-5 h-5" />
         </button>
       </div>
