@@ -32,10 +32,8 @@ export default function EmailServiceTemplateEditor({
   const [saveButtonState, setSaveButtonState] = useState<"idle" | "saved" | "error">("idle");
   const [isUploading, setIsUploading] = useState(false);
   const [hasChanges, setHasChanges] = useState(false);
-  const [rsvpError, setRsvpError] = useState<string | null>(null);
 
   useEffect(() => {
-    setRsvpError(null);
     if (templateFileUrl) {
       fetch(templateFileUrl)
         .then(response => response.text())
@@ -56,7 +54,6 @@ export default function EmailServiceTemplateEditor({
   const handleContentChange = (newContent: string) => {
     setContent(newContent);
     setHasChanges(newContent !== originalContent);
-    setRsvpError(null);
     if (saveButtonState === "saved") {
       setSaveButtonState("idle");
     }
@@ -169,16 +166,13 @@ export default function EmailServiceTemplateEditor({
       return Date.parse(deadline.replace(" ", "T")) <= now;
     });
 
-    if (!expiredButton) {
-      setRsvpError(null);
-      return true;
-    }
+    if (!expiredButton) return true;
 
     const campaign =
       expiredButton.getAttribute("data-campaign-name")?.trim() ||
       expiredButton.getAttribute("data-campaign-id")?.trim();
     const eventLabel = campaign ? `The RSVP event “${campaign}”` : "An RSVP event in this template";
-    setRsvpError(
+    alert(
       `${eventLabel} has an expired response deadline. Remove its RSVP button or use an event or template with a valid deadline.`
     );
     setSaveButtonState("idle");
@@ -316,11 +310,6 @@ export default function EmailServiceTemplateEditor({
           onCampaignInserted={onCampaignInserted}
         />
       </div>
-      {rsvpError && (
-        <p role="alert" className="my-3 text-sm font-medium text-red-700">
-          {rsvpError}
-        </p>
-      )}
       <div className="flex flex-wrap justify-end gap-3 items-center h-12">
         {/* Template Name Input */}
         <div className="relative flex items-center w-60 h-full">
