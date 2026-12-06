@@ -17,6 +17,7 @@ type PageError = "invalid_token" | "not_found" | "system_error";
 type RsvpTokenPayload = Pick<RsvpToken, "run_id" | "participant_id">;
 interface CampaignDisplayData {
   participantName: string;
+  participantEmail: string;
   campaignName: string;
   campaignStartTime: string;
   campaignLocation: string;
@@ -89,6 +90,7 @@ export default function RsvpConfirmationForm({ token }: RsvpConfirmationFormProp
     setLastEditedTime(data.last_edited_time ? formatDatetime(data.last_edited_time) : null);
     setCampaignData({
       participantName: data.participant_name,
+      participantEmail: data.participant_email?.trim() ?? "",
       campaignName: data.campaign_name,
       campaignStartTime: formatDatetime(data.campaign_start_time),
       campaignLocation: data.campaign_location,
@@ -280,6 +282,7 @@ export default function RsvpConfirmationForm({ token }: RsvpConfirmationFormProp
 
   const {
     participantName,
+    participantEmail,
     campaignName,
     campaignStartTime,
     campaignLocation,
@@ -320,7 +323,14 @@ export default function RsvpConfirmationForm({ token }: RsvpConfirmationFormProp
           </div>
         )}
 
-        <p className="mb-6 font-medium text-black text-sm sm:text-base">姓名：{participantName}</p>
+        <div className="mb-6 space-y-2 font-medium text-black text-sm sm:text-base">
+          <p>姓名：{participantName}</p>
+          {participantEmail && (
+            <p className="[overflow-wrap:anywhere]">
+              信箱：<bdi dir="ltr">{participantEmail}</bdi>
+            </p>
+          )}
+        </div>
         <p className="mb-6 font-medium text-sm sm:text-base">您是否會準時出席此次活動：</p>
 
         <RsvpRadioGroup

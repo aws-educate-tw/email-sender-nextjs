@@ -13,6 +13,7 @@ export interface RsvpStatusResponse {
   status: "SUCCESS";
   rsvp_status: RsvpStatus;
   participant_name: string;
+  participant_email?: string | null;
   campaign_name: string;
   campaign_start_time: string;
   campaign_location: string;
