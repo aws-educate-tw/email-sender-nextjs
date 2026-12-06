@@ -1,6 +1,6 @@
 "use client";
 import { authenticatedFetch } from "@/lib/authenticated-fetch";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import TipTap from "@/app/ui/emailService/tip-tap";
 import { Check } from "lucide-react";
 import cn from "classnames";
@@ -32,26 +32,48 @@ export default function EmailServiceTemplateEditor({
   const [saveButtonState, setSaveButtonState] = useState<"idle" | "saved" | "error">("idle");
   const [isUploading, setIsUploading] = useState(false);
   const [hasChanges, setHasChanges] = useState(false);
+  const [templateLoad, setTemplateLoad] = useState<{
+    url: string;
+    status: "ready" | "error";
+  } | null>(null);
+  const editRevision = useRef(0);
+  const isTemplateReady =
+    !templateFileUrl || (templateLoad?.url === templateFileUrl && templateLoad.status === "ready");
+  const templateLoadFailed =
+    templateLoad?.url === templateFileUrl && templateLoad?.status === "error";
 
   useEffect(() => {
-    if (templateFileUrl) {
-      fetch(templateFileUrl)
-        .then(response => response.text())
-        .then(htmlContent => {
-          setContent(htmlContent);
-          setOriginalContent(htmlContent);
-          setHasChanges(false);
-        })
-        .catch(error => {
-          console.error("Error fetching template file:", error);
-        });
-    } else {
+    if (!templateFileUrl) {
+      setTemplateLoad(null);
       setOriginalContent(htmltemplateContent);
       setHasChanges(false);
+      return;
     }
+
+    const controller = new AbortController();
+    fetch(templateFileUrl, { signal: controller.signal })
+      .then(response => {
+        if (!response.ok) throw new Error(`Template load failed: ${response.status}`);
+        return response.text();
+      })
+      .then(htmlContent => {
+        if (controller.signal.aborted) return;
+        setContent(htmlContent);
+        setOriginalContent(htmlContent);
+        setHasChanges(false);
+        setTemplateLoad({ url: templateFileUrl, status: "ready" });
+      })
+      .catch(error => {
+        if (controller.signal.aborted) return;
+        console.error("Error fetching template file:", error);
+        setTemplateLoad({ url: templateFileUrl, status: "error" });
+      });
+
+    return () => controller.abort();
   }, [templateFileUrl]);
 
   const handleContentChange = (newContent: string) => {
+    editRevision.current += 1;
     setContent(newContent);
     setHasChanges(newContent !== originalContent);
     if (saveButtonState === "saved") {
@@ -153,17 +175,48 @@ export default function EmailServiceTemplateEditor({
     return doc.body.innerHTML;
   };
 
+  const validateRsvpDeadlines = () => {
+    const template = document.createElement("template");
+    template.innerHTML = content;
+    const rsvpButtons = template.content.querySelectorAll(
+      'a[data-button-type="campaign-attendance"][data-deadline], a[data-campaign-id][data-deadline]'
+    );
+    const now = Date.now();
+    const expiredButton = Array.from(rsvpButtons).find(button => {
+      const deadline = button.getAttribute("data-deadline")?.trim() ?? "";
+      const dateTime = deadline.replace(" ", "T");
+      // Older templates store YYYY-MM-DD HH:mm. Interpret those values in Taipei time.
+      const isLegacyDeadline = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(dateTime);
+      return Date.parse(isLegacyDeadline ? `${dateTime}+08:00` : dateTime) <= now;
+    });
+
+    if (!expiredButton) return true;
+
+    const campaign =
+      expiredButton.getAttribute("data-campaign-name")?.trim() ||
+      expiredButton.getAttribute("data-campaign-id")?.trim();
+    const eventLabel = campaign ? `The RSVP event “${campaign}”` : "An RSVP event in this template";
+    alert(
+      `${eventLabel} has an expired response deadline. Remove its RSVP button or use an event or template with a valid deadline.`
+    );
+    setSaveButtonState("idle");
+    return false;
+  };
+
   const handleUpload = async () => {
+    if (isUploading || !isTemplateReady || !validateRsvpDeadlines()) return false;
+
     if (!templateName || templateName.trim() === "") {
       console.error("Template name is required");
       setSaveButtonState("error");
       setTimeout(() => {
         setSaveButtonState("idle");
       }, 3000);
-      return;
+      return false;
     }
 
     const saveFileName = templateName.trim();
+    const revisionBeingSaved = editRevision.current;
 
     const preserveEmptyLines = (content: string): string => {
       return (
@@ -190,9 +243,8 @@ export default function EmailServiceTemplateEditor({
       setTimeout(() => {
         setSaveButtonState("idle");
       }, 3000);
-      return;
-    } finally {
       setIsUploading(false);
+      return false;
     }
 
     const html = `
@@ -217,8 +269,14 @@ export default function EmailServiceTemplateEditor({
         method: "POST",
         body: formData,
       });
+      if (!response.ok) {
+        throw new Error(`Upload failed: ${response.status}`);
+      }
       const result = await response.json();
-      setIsUploading(false);
+      if (editRevision.current !== revisionBeingSaved) {
+        alert("The template changed while it was saving. Save again to include your latest edits.");
+        return false;
+      }
 
       // Show "Saved" button state
       setSaveButtonState("saved");
@@ -236,12 +294,16 @@ export default function EmailServiceTemplateEditor({
       if (onSave) {
         onSave(templateFileName, templateFileId, templateFileUrl);
       }
+      return true;
     } catch (error) {
       console.error("Upload failed:", error);
       setSaveButtonState("error");
       setTimeout(() => {
         setSaveButtonState("idle");
       }, 3000);
+      return false;
+    } finally {
+      setIsUploading(false);
     }
   };
 
@@ -250,10 +312,12 @@ export default function EmailServiceTemplateEditor({
     handleUpload();
   };
 
-  const handleNextClick = () => {
-    // If there are changes, save first
-    if (hasChanges && saveButtonState !== "saved") {
-      handleUpload();
+  const handleNextClick = async () => {
+    if (isUploading || !isTemplateReady) return;
+
+    if (hasChanges) {
+      if (!(await handleUpload())) return;
+    } else if (!validateRsvpDeadlines()) {
       return;
     }
 
@@ -270,7 +334,14 @@ export default function EmailServiceTemplateEditor({
   return (
     <div>
       <div className="flex flex-col justify-center items-start"></div>
-      <div>
+      {!isTemplateReady && (
+        <p role={templateLoadFailed ? "alert" : "status"}>
+          {templateLoadFailed
+            ? "Could not load the template. Return to template selection and try again."
+            : "Loading template..."}
+        </p>
+      )}
+      <div hidden={!isTemplateReady}>
         <TipTap
           content={content}
           onChange={handleContentChange}
@@ -312,7 +383,7 @@ export default function EmailServiceTemplateEditor({
         ) : (
           <button
             onClick={handleSaveTemplate}
-            disabled={!templateName || templateName.trim() === ""}
+            disabled={!isTemplateReady || templateName.trim() === ""}
             className={cn(
               "flex items-center justify-center rounded-md px-4 py-3 text-base font-medium text-white transition-colors",
               saveButtonState === "error"
@@ -327,15 +398,10 @@ export default function EmailServiceTemplateEditor({
         {/* Next Button */}
         <button
           onClick={handleNextClick}
-          disabled={hasChanges && saveButtonState !== "saved"}
-          className={cn(
-            "flex items-center gap-2 rounded-md px-4 py-3 text-base font-medium text-white transition-colors",
-            hasChanges && saveButtonState !== "saved"
-              ? "bg-gray-400 cursor-not-allowed"
-              : "bg-[#1a2f4a] hover:bg-[#1a2f4a]/90"
-          )}
+          disabled={isUploading || !isTemplateReady}
+          className="flex items-center gap-2 rounded-md bg-[#1a2f4a] px-4 py-3 text-base font-medium text-white transition-colors hover:bg-[#1a2f4a]/90 disabled:cursor-not-allowed disabled:bg-gray-400"
         >
-          {hasChanges && saveButtonState !== "saved" ? "Save First" : "Next"}
+          Next
           <ArrowRight className="w-5 h-5" />
         </button>
       </div>
