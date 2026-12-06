@@ -340,7 +340,7 @@ export default function InsertButtonDialog({ isOpen, onClose, onInsert }: Insert
       throw new Error("NEXT_PUBLIC_RSVP_PAGE_URL is not configured");
     }
     const rsvpHref = `${rsvpPageUrl}#{{jwt_token}}`;
-    const buttonHtml = `<a href="${rsvpHref}" data-button-type="campaign-attendance" data-campaign-id="${escapeAttr(selectedCampaignId)}" data-campaign-name="${escapeAttr(campaignName)}" data-campaign-start="${escapeAttr(formatDateTime(campaignStartDateTime))}" data-campaign-end="${escapeAttr(formatDateTime(campaignEndDateTime))}" data-campaign-place="${escapeAttr(campaignPlace)}" data-deadline="${escapeAttr(formatDateTime(deadlineDateTime))}" style="display:inline-block;padding:12px 24px;background:#1a2f4a;color:white;text-decoration:none;border-radius:4px;font-weight:500;">${escapeAttr(buttonText)}</a>`;
+    const buttonHtml = `<a href="${rsvpHref}" data-button-type="campaign-attendance" data-campaign-id="${escapeAttr(selectedCampaignId)}" data-campaign-name="${escapeAttr(campaignName)}" data-campaign-start="${escapeAttr(formatDateTime(campaignStartDateTime))}" data-campaign-end="${escapeAttr(formatDateTime(campaignEndDateTime))}" data-campaign-place="${escapeAttr(campaignPlace)}" data-deadline="${escapeAttr(toIso8601Seconds(deadlineDateTime))}" style="display:inline-block;padding:12px 24px;background:#1a2f4a;color:white;text-decoration:none;border-radius:4px;font-weight:500;">${escapeAttr(buttonText)}</a>`;
 
     onInsert(buttonHtml, selectedCampaignId, deadlineDateTime, campaignStartDateTime);
     handleClose();
