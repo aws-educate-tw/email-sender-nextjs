@@ -1,9 +1,8 @@
 // 匯入卡片元件（default export）和資料型別（named export）
 import ProfileCard, { type OnboardingInfo } from "@/app/ui/onboarding/profile-card";
 
-// 後端 API 網址：API Gateway 網域 + stage（local-dev）+ route（/onboarding/jimmy）
-const ONBOARDING_API_URL =
-  "https://vp3kpmiqga.execute-api.us-west-2.amazonaws.com/local-dev/onboarding/jimmy";
+// 後端 API 網址：透過 CloudFront（api.tpet）導到 API Gateway 的 local-dev stage
+const ONBOARDING_API_URL = "https://api.tpet.aws-educate.tw/local-dev/onboarding/jimmy";
 
 // 向後端拿自我介紹資料，回傳的格式是 OnboardingInfo
 async function getOnboardingInfo(): Promise<OnboardingInfo> {
