@@ -8,8 +8,7 @@ type OnboardingResponse = {
   hobbies: string[];
 };
 
-const ONBOARDING_API_URL =
-  "https://npivkp1lu0.execute-api.us-west-2.amazonaws.com/local-dev/onboarding/yc";
+const ONBOARDING_API_URL = "https://api.tpet.aws-educate.tw/local-dev/onboarding/yc";
 
 async function fetchOnboarding(): Promise<OnboardingResponse> {
   const response = await fetch(ONBOARDING_API_URL, { cache: "no-store" });
