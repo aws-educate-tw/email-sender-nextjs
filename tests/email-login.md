@@ -2,27 +2,30 @@
 
 ## Pull request preview
 
-On a Vercel Preview or Netlify Deploy Preview, visit `/login?emailLogin=1`. Use synthetic inputs only.
+On a Vercel Preview or Netlify Deploy Preview, `/login` must show the original password form without the email link. Visit `/login?emailLogin=1` for the simulation. Use synthetic inputs only.
 
 1. Type `demo@example.com` and press Enter. Expect an empty, editable code field and the same address in the instructions. The resend countdown should decrease.
 2. Enter `01234567` and submit. Expect a preview completion message. **Change email** should keep the address editable and clear the code. Opening `/login?emailLogin=1&step=code` directly must also allow typing.
 3. Switch to **Magic Link**. Expect a masked address and a preview completion message on confirmation. **Use password instead** should return to the original form at `/login`.
 4. Check that the preview never sends an email or verification request, creates a session, or adds the entered values to the URL. Reloading should discard the typed data.
+5. Open `/login/confirm#token=example` on the preview. It must go to the simulated confirmation screen and discard the sample fragment. Real email actions stay off even when the preview inherits dev environment variables.
 
 ## Dev integration
 
 Use an approved dev test mailbox and synthetic accounts. Record only the scenario, browser, status, elapsed time and outcome. Do not save request bodies, cookies, email content or links.
 
-Run `npm ci` and `npm run check`. Use dev backend endpoints for both `BACKEND_API_ENDPOINT` and `NEXT_PUBLIC_API_ENDPOINT`, and set `NEXT_PUBLIC_RSVP_PAGE_URL` to the dev RSVP page. For the opt-in flow set the following server variables.
+Run `npm ci` and `npm run check`. Select the dev site serving `https://tpet-dev.aws-educate.tw` and confirm its mapping to `dev-new`. Scope the settings below to dev only. A production-mode build otherwise loads `.env.production`, so set the public values before building.
 
+- Set both `BACKEND_API_ENDPOINT` and `NEXT_PUBLIC_API_ENDPOINT` to `https://api.tpet.aws-educate.tw/dev`. Set `NEXT_PUBLIC_RSVP_PAGE_URL` to `https://tpet-dev.aws-educate.tw/rsvpPage`.
 - `EMAIL_LOGIN_ORIGIN` must match the browser origin and the email sender's configured login origin. Use `https://tpet-dev.aws-educate.tw` or `http://localhost:3000` for local development.
-- `EMAIL_LOGIN_API_URL` is the dev email gateway base URL, without a route suffix. A local test double can run on a separate HTTP localhost port.
+- `EMAIL_LOGIN_API_URL` is the backend Terraform output `dev_email_login_api` for the us-east-1 HTTP API. Include the `/dev` stage without a route suffix. A local test double can run on a separate HTTP localhost port when the site also runs on localhost.
 
-Restart the server after changing environment variables.
+Only enable the email settings when the backend has an approved dev test subject. The password page reads local configuration and never calls the email API to decide whether to show the link. Rebuild after changing public values and restart after changing server settings.
 
 1. Start with both email variables unset. Check that `/login` and `/login?emailLogin=1` show the original password form. Verify normal password login, wrong password and required password change against the existing baseline.
-2. Enable both variables. Repeat password login on `/login`, including with email delivery disabled. It must remain usable without touching the email API. A previously signed-in test session must still reach a protected page.
-3. Open `/login?emailLogin=1`. Request an email, confirm that resend is disabled for 60 seconds and enter the 8-digit code. Expect `/emailService`, the same test identity as before, and HTTP-only session cookies. Repeat with an unknown address and check that the initial response copy is identical.
+2. Enable both email variables. Expect **Sign in by email** under the original form at `/login`. The link must disappear during a required password change or password reset. Repeat password login, including with email delivery disabled. It must remain usable without touching the email API. A previously signed-in test session must still reach a protected page.
+3. Select **Sign in by email**. Expect `/login?emailLogin=1`. Request an email, confirm that resend is disabled for 60 seconds and enter the 8-digit code. Expect `/emailService`, the same test identity as before, and HTTP-only session cookies. Repeat with an unknown address and check that the initial response copy is identical.
 4. Open a fresh link in another browser. Its fragment must clear before preview. Confirm that preview shows a masked address and does not sign in. Only pressing **Confirm and sign in** may sign in that browser. The requesting browser must remain signed out. Reusing either proof must fail.
 5. Verify that expired and superseded messages fail. Submit five wrong codes and verify that password login still succeeds. Confirm that **Use password instead** always goes directly to the original login page.
-6. Disable email access. The opt-in URL must show the password form, old links must fail closed, and password login must still work.
+6. Remove the email settings. The default and opt-in URLs must show the password form without the email link, old links must fail closed, and password login must still work.
+7. In an isolated configuration check, a mismatched host or a production API value in either backend variable must suppress real email access. Do not submit credentials to a mismatched environment.

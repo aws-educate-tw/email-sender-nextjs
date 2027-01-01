@@ -7,13 +7,13 @@ export default function Page({
 }: {
   searchParams: { emailLogin?: string; step?: string };
 }) {
-  if (searchParams.emailLogin === "1") {
-    if (process.env.TPET_DEPLOY_PREVIEW === "true") {
-      const { step } = searchParams;
-      const preview = step === "code" || step === "link" ? step : "email";
-      return <EmailLogin preview={preview} />;
-    }
-    if (emailLoginConfig()) return <EmailLogin />;
+  const emailRequested = searchParams.emailLogin === "1";
+  if (emailRequested && process.env.TPET_DEPLOY_PREVIEW === "true") {
+    const { step } = searchParams;
+    const preview = step === "code" || step === "link" ? step : "email";
+    return <EmailLogin preview={preview} />;
   }
-  return <PasswordLogin />;
+  const emailEnabled = Boolean(emailLoginConfig());
+  if (emailRequested && emailEnabled) return <EmailLogin />;
+  return <PasswordLogin emailEnabled={emailEnabled} />;
 }

@@ -2,9 +2,18 @@ import "server-only";
 import { headers } from "next/headers";
 
 export function emailLoginConfig() {
+  if (process.env.TPET_DEPLOY_PREVIEW === "true") return null;
+
   const api = process.env.EMAIL_LOGIN_API_URL?.trim();
   const origin = process.env.EMAIL_LOGIN_ORIGIN?.trim();
   if (!api || !origin) return null;
+
+  // A production-mode build reads .env.production unless dev overrides it.
+  const publicApi = process.env.NEXT_PUBLIC_API_ENDPOINT;
+  const serverApi = process.env.BACKEND_API_ENDPOINT || publicApi;
+  const devApi = "https://api.tpet.aws-educate.tw/dev";
+  if (serverApi?.trim().replace(/\/+$/, "") !== devApi) return null;
+  if (publicApi && publicApi.trim().replace(/\/+$/, "") !== devApi) return null;
 
   try {
     const site = new URL(origin);
@@ -12,8 +21,11 @@ export function emailLoginConfig() {
     const local = site.hostname === "localhost" && site.protocol === "http:";
     if (origin !== "https://tpet-dev.aws-educate.tw" && !local) return null;
     if (site.origin !== origin || headers().get("host") !== site.host) return null;
+    const devGateway = /^https:\/\/[a-z0-9]+\.execute-api\.us-east-1\.amazonaws\.com\/dev\/?$/.test(
+      api
+    );
     if (
-      endpoint.protocol !== "https:" &&
+      !devGateway &&
       !(local && endpoint.hostname === "localhost" && endpoint.protocol === "http:")
     )
       return null;

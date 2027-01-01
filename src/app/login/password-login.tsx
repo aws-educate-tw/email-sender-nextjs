@@ -5,7 +5,7 @@ import { showSessionExpiredNotice } from "@/lib/authenticated-fetch";
 import { useRouter } from "next/navigation";
 import { ScanEye } from "lucide-react";
 
-export default function Page() {
+export default function PasswordLogin({ emailEnabled }: { emailEnabled: boolean }) {
   const router = useRouter();
   const [session, setSession] = useState<string | null>(null);
   const [verificationRequired, setVerificationRequired] = useState<boolean>(false);
@@ -241,6 +241,14 @@ export default function Page() {
           </button>
         </div>
       </form>
+      {emailEnabled && !session && !verificationRequired && !isSubmitting && (
+        <a
+          href="/login?emailLogin=1"
+          className="text-sm font-medium text-sky-900 underline underline-offset-4 hover:text-sky-700"
+        >
+          Sign in by email
+        </a>
+      )}
     </div>
   );
 }
