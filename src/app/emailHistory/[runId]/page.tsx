@@ -1,7 +1,7 @@
 "use client";
 import { authenticatedFetch } from "@/lib/authenticated-fetch";
 import EmailDetailsDropdown from "@/app/ui/email-details-dropdown";
-import EmailDetailsTable from "@/app/ui/email-details-table";
+import EmailDetailsTable, { EmailDetail } from "@/app/ui/email-details-table";
 import EmailDetailsTableSkeleton from "@/app/ui/skeleton/email-details-table-skeleton";
 import EmailTotalSummary from "@/app/ui/email-total-summary";
 import ExportConfirmationModal from "@/app/ui/export-confirmation-modal";
@@ -14,34 +14,6 @@ interface PageProps {
   params: {
     runId: string;
   };
-}
-
-interface RowDataType {
-  [key: string]: string;
-}
-
-interface EmailSummaryDataType {
-  bcc: string[];
-  subject: string;
-  cc: string[];
-  run_id: string;
-  created_at: string;
-  recipient_name: string;
-  recipient_email: string;
-  sender_local_part: string;
-  status: string;
-  spreadsheet_file_id: string;
-  row_data: RowDataType;
-  attachment_file_ids: string[];
-  is_generated_certficate: boolean;
-  sender_username: string;
-  display_name: string;
-  sender_id: string;
-  updated_at: string;
-  sent_at: string;
-  template_file_id: string;
-  reply_to: string;
-  email_id: string;
 }
 
 interface FileType {
@@ -91,7 +63,7 @@ interface EmailDetailedDataType {
 }
 
 interface EmailsResponse {
-  data: any[];
+  data: EmailDetail[];
   pagination: {
     page: number;
     limit: number;
@@ -103,9 +75,10 @@ interface EmailsResponse {
 }
 
 export default function Page({ params }: PageProps) {
-  const [allEmails, setAllEmails] = useState<EmailSummaryDataType[]>([]);
+  const [allEmails, setAllEmails] = useState<EmailDetail[]>([]);
   const [emailDetailedData, setDetailedData] = useState<EmailDetailedDataType | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [errorMessage, setErrorMessage] = useState("");
   const [selectedStatus, setSelectedStatus] = useState<string | null>(null);
   const [isOpen, setIsOpen] = useState(false);
   const [globalFilter, setGlobalFilter] = useState("");
@@ -132,7 +105,7 @@ export default function Page({ params }: PageProps) {
       limit: string | number,
       page: number,
       status: string | null = null
-    ): Promise<EmailsResponse> => {
+    ): Promise<EmailsResponse | null> => {
       const url = new URL(`${BACKEND_API_ENDPOINT}/runs/${runId}/emails`, window.location.origin);
 
       url.searchParams.append("page", page.toString());
@@ -158,6 +131,7 @@ export default function Page({ params }: PageProps) {
             },
           });
 
+          if (response.status === 403) return null;
           if (!response.ok) {
             throw new Error(`Request failed: ${response.status} - ${response.statusText}`);
           }
@@ -168,7 +142,6 @@ export default function Page({ params }: PageProps) {
           console.error(`Attempt ${retries}/${maxRetries} failed:`, error);
 
           if (retries >= maxRetries) {
-            console.error("All retry attempts failed");
             throw error;
           }
 
@@ -201,23 +174,6 @@ export default function Page({ params }: PageProps) {
       });
   }
 
-  // 獲取所有 emails 資料 - 根據狀態從後端獲取
-  const fetchAllEmails = useCallback(
-    async (status: string | null = null) => {
-      setIsLoading(true);
-      try {
-        // 每次都從後端獲取對應狀態的資料
-        const result = await fetchEmails(params.runId, "ALL", 0, status);
-        setAllEmails(result.data);
-        setIsLoading(false);
-      } catch (error: any) {
-        setIsLoading(false);
-        console.error("Failed to fetch emails:", error.message);
-      }
-    },
-    [params.runId, fetchEmails]
-  );
-
   // 合併 fetchRunDetails 的呼叫，同時獲取詳細資料和統計
   const fetchRunDetailsAndSummary = useCallback(async () => {
     try {
@@ -245,10 +201,28 @@ export default function Page({ params }: PageProps) {
 
   // 當狀態改變時重新從後端獲取對應狀態的資料
   useEffect(() => {
-    fetchAllEmails(selectedStatus);
-    // 清除之前的選擇狀態，因為資料已經改變
+    let active = true;
+    setIsLoading(true);
+    setErrorMessage("");
     setSelectedRows({});
-  }, [fetchAllEmails, selectedStatus]);
+    setAllEmails([]);
+    fetchEmails(params.runId, "ALL", 0, selectedStatus)
+      .then(result => {
+        if (!active) return;
+        if (result) setAllEmails(result.data);
+        else setErrorMessage("You do not have access to this email history.");
+      })
+      .catch(() => {
+        if (active) setErrorMessage("Could not load email history. Try again later.");
+      })
+      .finally(() => {
+        if (active) setIsLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [fetchEmails, params.runId, selectedStatus]);
 
   // 初始化時獲取詳細資料和統計
   useEffect(() => {
@@ -305,8 +279,9 @@ export default function Page({ params }: PageProps) {
       <div className="flex flex-col justify-center items-start">
         <p className="text-4xl font-bold pt-2">Email Sending Details</p>
         <div className="flex justify-between items-center w-full pb-4">
-          <p className="text-gray-500 italic">
-            Details of <strong>one of the runs</strong> is shown here.
+          <p className="text-sm leading-6 text-gray-600">
+            Mail apps can preload or block tracking images. Open signals cannot confirm that someone
+            read the email. All times are local.
           </p>
           <div className="h-10"></div>
         </div>
@@ -327,7 +302,7 @@ export default function Page({ params }: PageProps) {
       </div>
 
       <div className="flex flex-col border rounded-md shadow-md bg-white w-full mx-auto mb-6">
-        <div className="flex justify-between items-center py-4 px-4 gap-4">
+        <div className="flex flex-wrap justify-between items-center py-4 px-4 gap-4">
           {/* Selected recipients */}
           <div className="flex-grow">
             <EmailTotalSummary
@@ -351,6 +326,7 @@ export default function Page({ params }: PageProps) {
               className={`rounded-md border-transparent shadow-sm w-full h-full
                 focus:border-transparent focus:ring-transparent
                 disabled:cursor-wait disabled:bg-gray-100 disabled:placeholder-gray-300`}
+              aria-label="Search recipients"
               placeholder="Search recipients..."
               type="text"
               value={globalFilter ?? ""}
@@ -377,8 +353,13 @@ export default function Page({ params }: PageProps) {
         <div className="">
           {isLoading ? (
             <EmailDetailsTableSkeleton />
+          ) : errorMessage ? (
+            <p role="alert" className="p-4 text-red-700">
+              {errorMessage}
+            </p>
           ) : (
             <EmailDetailsTable
+              showOpenTracking
               data={allEmails}
               selectedStatus={selectedStatus}
               onStatusChange={setSelectedStatus}

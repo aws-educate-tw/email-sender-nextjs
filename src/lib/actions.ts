@@ -26,6 +26,7 @@ const formSchema = z.object({
   cc: z.array(z.string().email("Invalid email address")).optional(),
   attachment_file_ids: z.array(z.string()).optional(),
   is_generate_certificate: z.boolean().optional(),
+  track_opens: z.boolean().optional(),
   run_type: z.string().optional(),
   campaign_id: z.string().optional(),
   campaign_start_time: z.string().optional(),
@@ -87,6 +88,14 @@ export async function submitForm(data: string) {
     };
   }
 
+  const { track_opens, cc, bcc } = validation.data;
+  if (
+    track_opens &&
+    (process.env.NEXT_PUBLIC_EMAIL_OPEN_TRACKING_ENABLED !== "true" || cc?.length || bcc?.length)
+  ) {
+    return { status: "error", message: "Open tracking is unavailable for this send." };
+  }
+
   try {
     const response = await authenticatedBackendFetch("send-email", {
       method: "POST",
@@ -95,10 +104,8 @@ export async function submitForm(data: string) {
       },
       body: JSON.stringify(validation.data),
     });
-    console.log("response", response);
 
     const result = await response.json();
-    console.log("result", result);
     return {
       status: result.status,
       message: result.message,

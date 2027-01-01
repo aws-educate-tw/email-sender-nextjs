@@ -22,6 +22,16 @@ npm install
 
 Set up your `.env.development`, `.env.local`, and `.env.production` files.
 
+### Email open tracking (SCRUM-145)
+
+The opt-in control is hidden by default. Set `NEXT_PUBLIC_EMAIL_OPEN_TRACKING_ENABLED=true` at build time only after the email service supports tracking and the team has confirmed the recipient notice and retention period. Turning the control off in a later build leaves existing history visible.
+
+Use synthetic data and a mock backend for verification.
+
+1. Review an HTML email in Email Service. **Track opens for this send** starts unchecked. Only an explicit selection adds `track_opens: true` to the request. CC or BCC disables the control.
+2. In Email History, verify that two emails for one address have separate results. Each entry in `open_tracking` represents an attempt, oldest first. Only a detected signal displays its first timestamp, in the device's time zone. A missing or empty array means **Not tracked**.
+3. Check the pending, failed, no signal, tracking ended and record expired states. A denied history request should show an access message with no recipient rows.
+
 ## Running the Application
 
 ```bash

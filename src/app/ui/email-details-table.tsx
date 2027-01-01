@@ -9,12 +9,21 @@ import {
   createColumnHelper,
 } from "@tanstack/react-table";
 import { ChevronLeft, ChevronRight, ArrowUpDown, ArrowUp, ArrowDown } from "lucide-react";
+import EmailOpenTracking, { OpenAttempt } from "@/app/ui/email-open-tracking";
+
+// Keep the recipient and send status together above the tracking details on narrow screens.
+const mobileCellLayout: Record<string, string> = {
+  select: "max-xl:col-start-1 max-xl:row-start-1",
+  recipient_name: "max-xl:col-start-2 max-xl:row-start-1 max-xl:font-semibold",
+  recipient_email: "max-xl:col-start-2 max-xl:col-end-4 max-xl:row-start-2 max-xl:text-gray-600",
+  status: "max-xl:col-start-3 max-xl:row-start-1",
+};
 
 interface RowDataType {
   [key: string]: string;
 }
 
-interface DataType {
+export interface EmailDetail {
   bcc: string[];
   subject: string;
   cc: string[];
@@ -36,10 +45,12 @@ interface DataType {
   template_file_id: string;
   reply_to: string;
   email_id: string;
+  open_tracking?: OpenAttempt[];
 }
 
 interface EmailDetailsTableProps {
-  data: DataType[];
+  data: EmailDetail[];
+  showOpenTracking?: boolean;
   selectedStatus: string | null;
   onStatusChange: (status: string | null) => void;
   selectedRows: Record<string, boolean>;
@@ -54,6 +65,7 @@ interface EmailDetailsTableProps {
 
 export default function EmailDetailsTable({
   data,
+  showOpenTracking = false,
   selectedStatus,
   onStatusChange,
   selectedRows,
@@ -65,7 +77,7 @@ export default function EmailDetailsTable({
   sorting,
   onSortingChange,
 }: EmailDetailsTableProps) {
-  const columnHelper = createColumnHelper<DataType>();
+  const columnHelper = createColumnHelper<EmailDetail>();
 
   // 定義表格欄位
   const columns = useMemo(
@@ -82,6 +94,7 @@ export default function EmailDetailsTable({
           return (
             <input
               type="checkbox"
+              aria-label="Select all recipients"
               checked={isAllSelected}
               ref={el => {
                 if (el) el.indeterminate = isIndeterminate;
@@ -106,6 +119,7 @@ export default function EmailDetailsTable({
         cell: ({ row }: any) => (
           <input
             type="checkbox"
+            aria-label={`Select ${row.original.recipient_email}`}
             checked={row.getIsSelected()}
             onChange={row.getToggleSelectedHandler()}
             className="rounded border-gray-300 text-sky-950 focus:ring-sky-800"
@@ -113,7 +127,7 @@ export default function EmailDetailsTable({
         ),
       },
       columnHelper.accessor("recipient_name", {
-        header: "Recipient Name",
+        header: "Name",
         cell: info => {
           const name = info.getValue();
           return name && name.trim() !== "" ? name : "-";
@@ -122,7 +136,7 @@ export default function EmailDetailsTable({
         enableSorting: true,
       }),
       columnHelper.accessor("recipient_email", {
-        header: "Recipient Email",
+        header: "Email",
         cell: info => info.getValue(),
         filterFn: "includesString",
         enableSorting: true,
@@ -185,6 +199,11 @@ export default function EmailDetailsTable({
           return a - b;
         },
       }),
+      columnHelper.display({
+        id: "open_tracking",
+        header: "Open tracking",
+        cell: ({ row }) => <EmailOpenTracking attempts={row.original.open_tracking} />,
+      }),
     ],
     [columnHelper, data, selectedRows, onRowSelectionChange]
   );
@@ -210,6 +229,11 @@ export default function EmailDetailsTable({
       return email.includes(keyword) || recipientName.includes(keyword);
     },
     state: {
+      columnVisibility: {
+        open_tracking: showOpenTracking,
+        cc: !showOpenTracking || data.some(email => email.cc?.length),
+        bcc: !showOpenTracking || data.some(email => email.bcc?.length),
+      },
       globalFilter,
       rowSelection: selectedRows,
       sorting,
@@ -288,10 +312,11 @@ export default function EmailDetailsTable({
   return (
     <div className="overflow-x-auto">
       {/* Filters and Page Size */}
-      <div className="flex justify-between items-center p-4 border-b">
+      <div className="flex flex-wrap gap-3 justify-between items-center p-4 border-b">
         <div className="flex items-center space-x-4">
           {/* Status Filter */}
           <select
+            aria-label="Filter by send status"
             value={selectedStatus ?? ""}
             onChange={e => onStatusChange(e.target.value || null)}
             className="px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-sky-800"
@@ -305,8 +330,9 @@ export default function EmailDetailsTable({
 
         {/* Page Size Selector */}
         <div className="flex items-center space-x-2">
-          <span className="text-sm text-gray-700">Show</span>
+          <span className="hidden sm:inline text-sm text-gray-700">Show</span>
           <select
+            aria-label="Entries per page"
             value={table.getState().pagination.pageSize}
             onChange={e => table.setPageSize(Number(e.target.value))}
             className="px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-sky-800"
@@ -317,25 +343,29 @@ export default function EmailDetailsTable({
               </option>
             ))}
           </select>
-          <span className="text-sm text-gray-700">entries per page</span>
+          <span className="text-sm text-gray-700">per page</span>
         </div>
       </div>
 
       {/* Table */}
-      <table className="min-w-full divide-y divide-gray-200">
-        <thead className="bg-gray-50">
+      <table className="w-full divide-y divide-gray-200 max-xl:block">
+        <thead className="bg-gray-50 max-xl:block">
           {table.getHeaderGroups().map(headerGroup => (
-            <tr key={headerGroup.id}>
+            <tr
+              key={headerGroup.id}
+              className="max-xl:flex max-xl:flex-wrap max-xl:items-center max-xl:px-2"
+            >
               {headerGroup.headers.map(header => (
                 <th
                   key={header.id}
-                  className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider"
+                  className={`px-2 py-3 text-left text-xs font-medium text-gray-600 uppercase xl:px-3 xl:tracking-wider ${header.id === "open_tracking" ? "max-xl:hidden" : ""}`}
                 >
                   {header.isPlaceholder ? null : (
                     <div className="flex items-center space-x-1">
                       <span>{flexRender(header.column.columnDef.header, header.getContext())}</span>
                       {header.column.getCanSort() && (
                         <button
+                          aria-label={`Sort by ${header.column.columnDef.header}`}
                           onClick={header.column.getToggleSortingHandler()}
                           className="ml-1 hover:text-gray-700"
                         >
@@ -355,11 +385,23 @@ export default function EmailDetailsTable({
             </tr>
           ))}
         </thead>
-        <tbody className="bg-white divide-y divide-gray-200">
+        <tbody className="bg-white divide-y divide-gray-200 max-xl:block">
           {table.getRowModel().rows.map(row => (
-            <tr key={row.id} className="hover:bg-gray-50">
+            <tr
+              key={row.id}
+              className="hover:bg-gray-50 max-xl:grid max-xl:grid-cols-[auto_minmax(0,1fr)_auto] max-xl:gap-x-3 max-xl:p-4"
+            >
               {row.getVisibleCells().map(cell => (
-                <td key={cell.id} className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
+                <td
+                  key={cell.id}
+                  className={`text-sm text-gray-900 [overflow-wrap:anywhere] xl:px-3 xl:py-4 ${mobileCellLayout[cell.column.id] ?? "max-xl:col-start-2 max-xl:col-end-4 max-xl:mt-2"}`}
+                >
+                  {typeof cell.column.columnDef.header === "string" &&
+                    !mobileCellLayout[cell.column.id] && (
+                      <span className="text-xs font-medium text-gray-500 mr-2 xl:hidden">
+                        {cell.column.columnDef.header}
+                      </span>
+                    )}
                   {flexRender(cell.column.columnDef.cell, cell.getContext())}
                 </td>
               ))}
@@ -369,7 +411,7 @@ export default function EmailDetailsTable({
       </table>
 
       {/* Pagination */}
-      <div className="flex items-center justify-between px-6 py-3 bg-white border-t border-gray-200">
+      <div className="flex flex-wrap items-center gap-3 justify-between px-4 py-3 bg-white border-t border-gray-200">
         <div className="flex items-center space-x-4">
           <div className="text-sm text-gray-700">
             <span>
@@ -388,7 +430,7 @@ export default function EmailDetailsTable({
             </div>
           )}
         </div>
-        <div className="flex items-center space-x-2">
+        <div className="flex flex-wrap items-center gap-2">
           {/* Previous Button */}
           <button
             onClick={() => table.previousPage()}
@@ -404,7 +446,7 @@ export default function EmailDetailsTable({
           </button>
 
           {/* Page Numbers */}
-          <div className="flex items-center space-x-1">
+          <div className="hidden lg:flex items-center space-x-1">
             {generatePageNumbers(
               table.getState().pagination.pageIndex + 1,
               table.getPageCount()

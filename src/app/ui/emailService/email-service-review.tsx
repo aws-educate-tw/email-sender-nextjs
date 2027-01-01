@@ -1,10 +1,10 @@
-import React, { useState, useCallback } from "react";
+import React, { useState } from "react";
 import { Send, X, Check, Paperclip, User, FileText, Table, Download } from "lucide-react";
 import { submitForm } from "@/lib/actions";
 import Modal from "@/app/ui/emailService/modal";
 import SpreadsheetPreview from "@/app/ui/emailService/spreadsheet-preview";
 import TemplatePreview from "@/app/ui/emailService/template-preview";
-import { Excel, EmailDataType } from "@/app/ui/emailService/type";
+import { EmailDataType } from "@/app/ui/emailService/type";
 
 interface ReviewProps {
   emailData: EmailDataType;
@@ -17,8 +17,12 @@ export default function EmailServiceReview({ emailData, onSubmit }: ReviewProps)
   const [error, setError] = useState<string | null>(null);
   const [showTemplateModal, setShowTemplateModal] = useState(false);
   const [showSpreadsheetModal, setShowSpreadsheetModal] = useState(false);
+  const [trackOpens, setTrackOpens] = useState(false);
+  const trackingAvailable = process.env.NEXT_PUBLIC_EMAIL_OPEN_TRACKING_ENABLED === "true";
+  const hasCopies = emailData.cc.length > 0 || emailData.bcc.length > 0;
 
   const handleSend = async () => {
+    setError(null);
     setIsSubmitting(true);
     setIsSuccess(false);
 
@@ -35,6 +39,7 @@ export default function EmailServiceReview({ emailData, onSubmit }: ReviewProps)
     if (emailData.replyTo?.trim()) formData.reply_to = emailData.replyTo.trim();
     if (emailData.cc?.length) formData.cc = emailData.cc;
     if (emailData.bcc?.length) formData.bcc = emailData.bcc;
+    if (trackingAvailable && !hasCopies && trackOpens) formData.track_opens = true;
     if (emailData.attachments?.length)
       formData.attachment_file_ids = emailData.attachments.map(f => f.file_id);
     if (
@@ -51,28 +56,19 @@ export default function EmailServiceReview({ emailData, onSubmit }: ReviewProps)
 
     try {
       const res = await submitForm(JSON.stringify(formData));
-      console.log("Submission result:", res);
 
       if (res.status === "SUCCESS") {
-        console.log("Email sent successfully:", res);
         setIsSuccess(true);
         setTimeout(() => onSubmit(), 3000);
       } else {
-        console.error("Error sending email:", res);
         setError(res.message || "Error sending email");
-        alert(res.message || "Error sending email");
-        console.error("Error", error);
       }
-    } catch (err: any) {
-      setError("Submission failed: " + err.message);
+    } catch {
+      setError("Could not confirm this submission. Check Email History before trying again.");
     } finally {
       setIsSubmitting(false);
     }
   };
-
-  const handleSpreadsheetChange = useCallback((updatedData: Excel[]) => {
-    console.log("Spreadsheet data changed:", updatedData);
-  }, []);
 
   return (
     <>
@@ -289,6 +285,36 @@ export default function EmailServiceReview({ emailData, onSubmit }: ReviewProps)
           </div>
         </div>
 
+        {trackingAvailable && (
+          <div className="flex items-start gap-3 rounded-lg border border-gray-200 bg-gray-50 p-4">
+            <input
+              type="checkbox"
+              id="track-opens"
+              aria-describedby="track-opens-help"
+              checked={!hasCopies && trackOpens}
+              onChange={event => setTrackOpens(event.target.checked)}
+              disabled={hasCopies || isSubmitting || isSuccess}
+              className="mt-1 h-4 w-4 shrink-0 rounded border-gray-300 text-sky-950 focus:ring-sky-800"
+            />
+            <div>
+              <label htmlFor="track-opens" className="font-semibold text-gray-900">
+                Track opens for this send
+              </label>
+              <p id="track-opens-help" className="mt-1 text-sm text-gray-600">
+                {hasCopies
+                  ? "Tracking is unavailable with CC or BCC because copies share the same image."
+                  : "Add a small tracking image to each email. Email History shows when it first loads. Mail apps can preload or block images, so this cannot confirm that someone read the email."}
+              </p>
+            </div>
+          </div>
+        )}
+
+        {error && (
+          <p role="alert" className="text-sm text-red-700">
+            {error}
+          </p>
+        )}
+
         {/* Modals */}
         <Modal
           isOpen={showSpreadsheetModal}
@@ -296,11 +322,7 @@ export default function EmailServiceReview({ emailData, onSubmit }: ReviewProps)
           title="Spreadsheet Preview"
         >
           {emailData.spreadsheetFileUrl ? (
-            <SpreadsheetPreview
-              fileUrl={emailData.spreadsheetFileUrl}
-              readOnly
-              onTableChange={handleSpreadsheetChange}
-            />
+            <SpreadsheetPreview fileUrl={emailData.spreadsheetFileUrl} readOnly />
           ) : (
             <p className="italic text-center text-slate-500">No spreadsheet available</p>
           )}
