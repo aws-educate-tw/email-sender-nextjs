@@ -2,17 +2,6 @@ name: Lint and Format Check
 
 on:
   pull_request:
-    paths:
-      - "**/*.js"
-      - "**/*.jsx"
-      - "**/*.ts"
-      - "**/*.tsx"
-      - "**/*.css"
-      - "**/*.scss"
-      - "package.json"
-      - "package-lock.json"
-      - ".eslintrc*"
-      - ".prettierrc*"
 
 jobs:
   lint-format:
