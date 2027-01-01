@@ -14,23 +14,38 @@ const unavailable = "Email sign-in is unavailable. Try again or use your passwor
 const invalid = "This link is invalid or expired. Request a new email to try again.";
 
 const previewSteps = { email: "Email", code: "OTP", link: "Magic Link" };
+type PreviewStep = keyof typeof previewSteps;
 
 export function EmailLogin({
-  confirm = false,
-  preview,
+  confirm: confirmLink = false,
+  preview: initialPreview,
 }: {
   confirm?: boolean;
-  preview?: keyof typeof previewSteps;
+  preview?: PreviewStep;
 }) {
-  const [email, setEmail] = useState(preview ? "alex@example.com" : "");
+  const [preview, setPreview] = useState(initialPreview);
+  const [previewComplete, setPreviewComplete] = useState(false);
+  const confirm = confirmLink || preview === "link";
+  const [email, setEmail] = useState("");
   const [sentAt, setSentAt] = useState(0);
   const showCode = preview === "code" || sentAt > 0;
   const [secondsLeft, setSecondsLeft] = useState(preview === "code" ? 600 : 0);
-  const [code, setCode] = useState(preview === "code" ? "12345678" : "");
+  const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [maskedEmail, setMaskedEmail] = useState(preview === "link" ? "a***@example.com" : "");
+  const [linkEmail, setLinkEmail] = useState("");
+  const example = /^[^@\s]+@[^@\s]+$/.test(email) ? email : "alex@example.com";
+  const maskedEmail = preview ? example.replace(/^(.).*@/, "$1***@") : linkEmail;
   const linkToken = useRef<string | null>(null);
+
+  function showPreview(step: PreviewStep) {
+    setPreview(step);
+    setPreviewComplete(false);
+    setCode("");
+    setSentAt(step === "code" ? Date.now() : 0);
+    setSecondsLeft(step === "code" ? 600 : 0);
+    window.history.replaceState(null, "", `/login?emailLogin=1&step=${step}`);
+  }
 
   useEffect(() => {
     if (preview || !confirm || linkToken.current !== null) return;
@@ -42,22 +57,23 @@ export function EmailLogin({
       return;
     }
     previewLink(token)
-      .then(mask => (mask ? setMaskedEmail(mask) : setError(invalid)))
+      .then(mask => (mask ? setLinkEmail(mask) : setError(invalid)))
       .catch(() => setError(unavailable));
   }, [confirm, preview]);
 
   useEffect(() => {
-    if (!sentAt) return;
+    if (!sentAt && preview !== "code") return;
+    const startedAt = sentAt || Date.now();
     const timer = window.setInterval(() => {
-      const remaining = Math.max(0, Math.ceil((sentAt + 600000 - Date.now()) / 1000));
+      const remaining = Math.max(0, Math.ceil((startedAt + 600000 - Date.now()) / 1000));
       setSecondsLeft(remaining);
       if (!remaining) window.clearInterval(timer);
     }, 1000);
     return () => window.clearInterval(timer);
-  }, [sentAt]);
+  }, [sentAt, preview]);
 
   async function sendEmail() {
-    if (preview) return;
+    if (preview) return showPreview("code");
     setError("");
     setBusy(true);
     try {
@@ -78,7 +94,8 @@ export function EmailLogin({
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (preview) {
-      if (preview === "email") window.location.assign("/login?emailLogin=1&step=code");
+      if (preview === "email") return showPreview("code");
+      setPreviewComplete(true);
       return;
     }
     if (busy) return;
@@ -112,11 +129,17 @@ export function EmailLogin({
             {confirm ? (
               maskedEmail ? (
                 <>
-                  Sign in to TPET as <strong>{maskedEmail}</strong> on this browser?
+                  Sign in to TPET as <strong className="break-all">{maskedEmail}</strong> on this
+                  browser?
                 </>
               ) : error ? null : (
                 "Checking your link…"
               )
+            ) : preview === "code" ? (
+              <>
+                Enter any 8 digits to try the preview. No email was sent to{" "}
+                <strong className="break-all">{example}</strong>.
+              </>
             ) : showCode ? (
               <>
                 If your account is eligible, we sent a code and a link to{" "}
@@ -136,15 +159,17 @@ export function EmailLogin({
                   className={`${inputClass} text-center text-lg tracking-widest`}
                   type="text"
                   inputMode="numeric"
-                  autoComplete="one-time-code"
+                  autoComplete={preview ? "off" : "one-time-code"}
                   pattern="[0-9]{8}"
                   maxLength={8}
                   required
-                  autoFocus={!preview}
-                  readOnly={!!preview}
+                  autoFocus
                   value={code}
                   disabled={busy || !secondsLeft}
-                  onChange={event => setCode(event.target.value)}
+                  onChange={event => {
+                    setCode(event.target.value);
+                    if (preview) setPreviewComplete(false);
+                  }}
                 />
               </label>
             ) : (
@@ -153,9 +178,8 @@ export function EmailLogin({
                 <input
                   className={inputClass}
                   type="email"
-                  autoComplete="email"
+                  autoComplete={preview ? "off" : "email"}
                   placeholder="name@example.com"
-                  readOnly={!!preview}
                   maxLength={254}
                   required
                   value={email}
@@ -169,7 +193,12 @@ export function EmailLogin({
               {error}
             </p>
           )}
-          {sentAt > 0 && !secondsLeft && (
+          {previewComplete && (
+            <p role="status" className="text-center text-sm text-sky-900">
+              Preview complete. No sign-in was attempted.
+            </p>
+          )}
+          {showCode && !secondsLeft && (
             <p role="status" className="text-sm">
               Your code expired. Request a new email.
             </p>
@@ -178,9 +207,7 @@ export function EmailLogin({
             <button
               type="submit"
               className={buttonClass}
-              disabled={
-                busy || (sentAt > 0 && !secondsLeft) || preview === "code" || preview === "link"
-              }
+              disabled={busy || (showCode && !secondsLeft)}
             >
               {busy
                 ? "Please wait…"
@@ -206,7 +233,7 @@ export function EmailLogin({
                 type="button"
                 disabled={busy}
                 onClick={() => {
-                  if (preview) return window.location.assign("/login?emailLogin=1");
+                  if (preview) return showPreview("email");
                   setSentAt(0);
                   setCode("");
                   setError("");
@@ -219,7 +246,15 @@ export function EmailLogin({
         </form>
         <div className="flex flex-col items-center gap-4">
           {confirm && (
-            <a className={linkClass} href="/login?emailLogin=1">
+            <a
+              className={linkClass}
+              href="/login?emailLogin=1"
+              onClick={event => {
+                if (!preview) return;
+                event.preventDefault();
+                showPreview("email");
+              }}
+            >
               Request a new email
             </a>
           )}
@@ -231,15 +266,16 @@ export function EmailLogin({
           <aside className="rounded-xl bg-slate-50 p-3 text-center text-xs text-slate-600">
             <p>Preview only · Email delivery and sign-in are off.</p>
             <nav aria-label="Preview screens" className="mt-3 flex gap-1">
-              {Object.entries(previewSteps).map(([step, label]) => (
-                <a
+              {(Object.keys(previewSteps) as PreviewStep[]).map(step => (
+                <button
                   key={step}
-                  href={`/login?emailLogin=1&step=${step}`}
-                  aria-current={step === preview ? "page" : undefined}
-                  className="flex-1 rounded-md py-2 font-medium hover:bg-slate-200 aria-[current=page]:bg-sky-950 aria-[current=page]:text-white"
+                  type="button"
+                  onClick={() => step !== preview && showPreview(step)}
+                  aria-pressed={step === preview}
+                  className="flex-1 rounded-md py-2 font-medium hover:bg-slate-200 aria-pressed:bg-sky-950 aria-pressed:text-white"
                 >
-                  {label}
-                </a>
+                  {previewSteps[step]}
+                </button>
               ))}
             </nav>
           </aside>

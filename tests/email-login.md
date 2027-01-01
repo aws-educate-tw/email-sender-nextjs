@@ -2,7 +2,12 @@
 
 ## Pull request preview
 
-On a Vercel Preview or Netlify Deploy Preview, visit `/login?emailLogin=1`. Switch between **Email**, **OTP** and **Magic Link** using the preview controls. Expect read-only examples, no email requests, no link verification and no sign-in. **Use password instead** should return to the original form at `/login`.
+On a Vercel Preview or Netlify Deploy Preview, visit `/login?emailLogin=1`. Use synthetic inputs only.
+
+1. Type `demo@example.com` and press Enter. Expect an empty, editable code field and the same address in the instructions. The resend countdown should decrease.
+2. Enter `01234567` and submit. Expect a preview completion message. **Change email** should keep the address editable and clear the code. Opening `/login?emailLogin=1&step=code` directly must also allow typing.
+3. Switch to **Magic Link**. Expect a masked address and a preview completion message on confirmation. **Use password instead** should return to the original form at `/login`.
+4. Check that the preview never sends an email or verification request, creates a session, or adds the entered values to the URL. Reloading should discard the typed data.
 
 ## Dev integration
 

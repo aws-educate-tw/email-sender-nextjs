@@ -11,7 +11,7 @@ export default function Page({
     if (process.env.TPET_DEPLOY_PREVIEW === "true") {
       const { step } = searchParams;
       const preview = step === "code" || step === "link" ? step : "email";
-      return <EmailLogin key={preview} preview={preview} confirm={preview === "link"} />;
+      return <EmailLogin preview={preview} />;
     }
     if (emailLoginConfig()) return <EmailLogin />;
   }
