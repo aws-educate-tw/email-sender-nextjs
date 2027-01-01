@@ -1,3 +1,4 @@
+import { loginReturnPath } from "@/lib/login-return";
 import PasswordLogin from "./password-login";
 import { EmailLogin } from "./email-login";
 import { emailLoginConfig } from "./email-config";
@@ -5,7 +6,7 @@ import { emailLoginConfig } from "./email-config";
 export default function Page({
   searchParams,
 }: {
-  searchParams: { emailLogin?: string; step?: string };
+  searchParams: { emailLogin?: string; step?: string; returnTo?: string | string[] };
 }) {
   const emailRequested = searchParams.emailLogin === "1";
   if (emailRequested && process.env.TPET_DEPLOY_PREVIEW === "true") {
@@ -14,6 +15,7 @@ export default function Page({
     return <EmailLogin preview={preview} />;
   }
   const emailEnabled = Boolean(emailLoginConfig());
-  if (emailRequested && emailEnabled) return <EmailLogin />;
-  return <PasswordLogin emailEnabled={emailEnabled} />;
+  const returnTo = loginReturnPath(searchParams.returnTo);
+  if (emailRequested && emailEnabled) return <EmailLogin returnTo={returnTo} />;
+  return <PasswordLogin emailEnabled={emailEnabled} returnTo={returnTo} />;
 }

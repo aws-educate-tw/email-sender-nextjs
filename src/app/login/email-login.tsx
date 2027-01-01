@@ -2,6 +2,7 @@
 
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { Mail } from "lucide-react";
+import { DEFAULT_LOGIN_RETURN } from "@/lib/login-return";
 import { previewLink, requestEmail, verifyEmail } from "./email-actions";
 
 const inputClass =
@@ -19,9 +20,11 @@ type PreviewStep = keyof typeof previewSteps;
 export function EmailLogin({
   confirm: confirmLink = false,
   preview: initialPreview,
+  returnTo = DEFAULT_LOGIN_RETURN,
 }: {
   confirm?: boolean;
   preview?: PreviewStep;
+  returnTo?: string;
 }) {
   const [preview, setPreview] = useState(initialPreview);
   const [previewComplete, setPreviewComplete] = useState(false);
@@ -30,6 +33,8 @@ export function EmailLogin({
   const [sentAt, setSentAt] = useState(0);
   const showCode = preview === "code" || sentAt > 0;
   const [secondsLeft, setSecondsLeft] = useState(preview === "code" ? 600 : 0);
+  const [resendIn, setResendIn] = useState(preview === "code" ? 60 : 0);
+  const [retryAt, setRetryAt] = useState(0);
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -42,7 +47,10 @@ export function EmailLogin({
     setPreview(step);
     setPreviewComplete(false);
     setCode("");
-    setSentAt(step === "code" ? Date.now() : 0);
+    const now = Date.now();
+    setSentAt(step === "code" ? now : 0);
+    setRetryAt(step === "code" ? now + 60000 : 0);
+    setResendIn(step === "code" ? 60 : 0);
     setSecondsLeft(step === "code" ? 600 : 0);
     window.history.replaceState(null, "", `/login?emailLogin=1&step=${step}`);
   }
@@ -57,32 +65,45 @@ export function EmailLogin({
       return;
     }
     previewLink(token)
-      .then(mask => (mask ? setLinkEmail(mask) : setError(invalid)))
+      .then(result => {
+        if (result.status === "ok") setLinkEmail(result.mask);
+        else setError(result.status === "invalid" ? invalid : unavailable);
+      })
       .catch(() => setError(unavailable));
   }, [confirm, preview]);
 
   useEffect(() => {
     if (!sentAt && preview !== "code") return;
     const startedAt = sentAt || Date.now();
+    const retry = retryAt || startedAt + 60000;
     const timer = window.setInterval(() => {
-      const remaining = Math.max(0, Math.ceil((startedAt + 600000 - Date.now()) / 1000));
+      const now = Date.now();
+      const remaining = Math.max(0, Math.ceil((startedAt + 600000 - now) / 1000));
+      const wait = Math.max(0, Math.ceil((retry - now) / 1000));
       setSecondsLeft(remaining);
-      if (!remaining) window.clearInterval(timer);
+      setResendIn(wait);
+      if (!remaining && !wait) window.clearInterval(timer);
     }, 1000);
     return () => window.clearInterval(timer);
-  }, [sentAt, preview]);
+  }, [sentAt, retryAt, preview]);
 
   async function sendEmail() {
     if (preview) return showPreview("code");
     setError("");
     setBusy(true);
     try {
-      if (await requestEmail(email)) {
-        setSentAt(Date.now());
-        setSecondsLeft(600);
+      const result = await requestEmail(email, returnTo);
+      if (result.status === "ok") {
+        const now = Date.now();
+        setSentAt(now - (600 - result.expiresIn) * 1000);
+        setRetryAt(now + result.retryAfter * 1000);
+        setSecondsLeft(result.expiresIn);
+        setResendIn(result.retryAfter);
         setCode("");
+      } else if (result.status === "wait") {
+        setError(`Please wait ${result.retryAfter} seconds before requesting another email.`);
       } else {
-        setError(unavailable);
+        setError(result.status === "invalid" ? "Enter a valid email address." : unavailable);
       }
     } catch {
       setError(unavailable);
@@ -105,18 +126,28 @@ export function EmailLogin({
     setError("");
     try {
       const proof = confirm ? { token: linkToken.current ?? "" } : { code };
-      if (await verifyEmail(proof)) {
-        window.location.replace("/emailService");
+      const result = await verifyEmail(proof);
+      if (result.status === "ok") {
+        window.location.replace(result.returnTo);
         return;
       }
-      setError(confirm ? invalid : "Code invalid or expired. Check your latest email or resend.");
+      setError(
+        result.status === "unavailable"
+          ? unavailable
+          : confirm
+            ? invalid
+            : "Code invalid or expired. Check your latest email or resend."
+      );
     } catch {
       setError(unavailable);
     }
     setBusy(false);
   }
 
-  const resendIn = secondsLeft - 540;
+  const passwordUrl =
+    returnTo === DEFAULT_LOGIN_RETURN
+      ? "/login"
+      : `/login?returnTo=${encodeURIComponent(returnTo)}`;
   return (
     <main className="flex min-h-screen items-center justify-center px-6 py-10">
       <div className="w-full max-w-sm space-y-6">
@@ -143,7 +174,8 @@ export function EmailLogin({
             ) : showCode ? (
               <>
                 If your account is eligible, we sent a code and a link to{" "}
-                <strong className="break-all">{email}</strong>. Use either one within 10 minutes.
+                <strong className="break-all">{email}</strong>. Both expire 10 minutes after the
+                original request.
               </>
             ) : (
               "Get a one-time code and a sign-in link for your TPET account."
@@ -258,7 +290,7 @@ export function EmailLogin({
               Request a new email
             </a>
           )}
-          <a className={linkClass} href="/login">
+          <a className={linkClass} href={passwordUrl}>
             Use password instead
           </a>
         </div>

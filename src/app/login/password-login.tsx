@@ -2,10 +2,17 @@
 import { FormEvent, useRef, useState, useEffect } from "react";
 import { submitLogin, submitChangePassword } from "@/lib/actions";
 import { showSessionExpiredNotice } from "@/lib/authenticated-fetch";
+import { DEFAULT_LOGIN_RETURN } from "@/lib/login-return";
 import { useRouter } from "next/navigation";
 import { ScanEye } from "lucide-react";
 
-export default function PasswordLogin({ emailEnabled }: { emailEnabled: boolean }) {
+export default function PasswordLogin({
+  emailEnabled,
+  returnTo,
+}: {
+  emailEnabled: boolean;
+  returnTo: string;
+}) {
   const router = useRouter();
   const [session, setSession] = useState<string | null>(null);
   const [verificationRequired, setVerificationRequired] = useState<boolean>(false);
@@ -50,7 +57,7 @@ export default function PasswordLogin({ emailEnabled }: { emailEnabled: boolean 
       const response = await submitLogin(JSON.stringify(formData));
 
       if ("success" in response && response.success) {
-        router.push("/emailService");
+        router.push(returnTo);
         router.refresh();
       } else if (response.message === "Password reset required for the user") {
         setVerificationRequired(true);
@@ -243,7 +250,11 @@ export default function PasswordLogin({ emailEnabled }: { emailEnabled: boolean 
       </form>
       {emailEnabled && !session && !verificationRequired && !isSubmitting && (
         <a
-          href="/login?emailLogin=1"
+          href={
+            returnTo === DEFAULT_LOGIN_RETURN
+              ? "/login?emailLogin=1"
+              : `/login?emailLogin=1&returnTo=${encodeURIComponent(returnTo)}`
+          }
           className="text-sm font-medium text-sky-900 underline underline-offset-4 hover:text-sky-700"
         >
           Sign in by email

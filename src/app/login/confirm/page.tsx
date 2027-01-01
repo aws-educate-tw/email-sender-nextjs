@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { EmailLogin } from "../email-login";
 
 export const metadata: Metadata = {
-  referrer: "no-referrer",
+  referrer: "same-origin",
   robots: { index: false, follow: false },
 };
 
