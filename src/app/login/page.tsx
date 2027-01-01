@@ -8,7 +8,7 @@ export default function Page({
   searchParams: { emailLogin?: string; step?: string };
 }) {
   if (searchParams.emailLogin === "1") {
-    if (process.env.VERCEL_ENV === "preview" || process.env.CONTEXT === "deploy-preview") {
+    if (process.env.TPET_DEPLOY_PREVIEW === "true") {
       const { step } = searchParams;
       const preview = step === "code" || step === "link" ? step : "email";
       return <EmailLogin key={preview} preview={preview} confirm={preview === "link"} />;
