@@ -8,3 +8,10 @@ export function loginReturnPath(value: unknown): string {
     ? value
     : DEFAULT_LOGIN_RETURN;
 }
+
+export function expiredLoginUrl(pathname: string): string {
+  const params = new URLSearchParams({ reason: "session-expired" });
+  const returnTo = loginReturnPath(pathname);
+  if (returnTo !== DEFAULT_LOGIN_RETURN) params.set("returnTo", returnTo);
+  return `/login?${params}`;
+}

@@ -1,6 +1,7 @@
 "use server";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { expiredLoginUrl } from "@/lib/login-return";
 import { z } from "zod";
 import {
   ACCESS_TOKEN_COOKIE,
@@ -108,7 +109,7 @@ export async function submitForm(data: string) {
     };
   } catch (error: any) {
     if (error instanceof AuthenticationError) {
-      redirect("/login?reason=session-expired");
+      redirect(expiredLoginUrl("/emailService"));
     }
     return {
       status: "error",
@@ -274,7 +275,7 @@ export async function submitWebhookForm(data: string) {
     };
   } catch (error: any) {
     if (error instanceof AuthenticationError) {
-      redirect("/login?reason=session-expired");
+      redirect(expiredLoginUrl("/webhookService"));
     }
     console.error("Error during API call:", error);
     return {
