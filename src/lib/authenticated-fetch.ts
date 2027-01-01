@@ -1,5 +1,7 @@
 "use client";
 
+import { expiredLoginUrl } from "@/lib/login-return";
+
 let loginRedirect: Promise<never> | undefined;
 
 export function showSessionExpiredNotice() {
@@ -26,7 +28,7 @@ export async function authenticatedFetch(
     // Leave callers suspended while the document unloads, so their error handlers
     // cannot show blocking alerts or continue a failed upload/send workflow.
     loginRedirect = new Promise<never>(() => {});
-    window.location.replace("/login?reason=session-expired");
+    window.location.replace(expiredLoginUrl(window.location.pathname));
   }
 
   return loginRedirect;

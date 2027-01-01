@@ -5,6 +5,7 @@ import {
   TOKEN_EXPIRY_COOKIE,
   isTokenExpiryTimeValid,
 } from "@/lib/auth-cookies";
+import { DEFAULT_LOGIN_RETURN, loginReturnPath } from "@/lib/login-return";
 
 export function middleware(request: NextRequest) {
   const accessToken = request.cookies.get(ACCESS_TOKEN_COOKIE)?.value;
@@ -16,6 +17,8 @@ export function middleware(request: NextRequest) {
   }
 
   const loginUrl = new URL("/login", request.url);
+  const returnTo = loginReturnPath(request.nextUrl.pathname);
+  if (returnTo !== DEFAULT_LOGIN_RETURN) loginUrl.searchParams.set("returnTo", returnTo);
   const response = NextResponse.redirect(loginUrl);
   response.cookies.delete(ACCESS_TOKEN_COOKIE);
   response.cookies.delete(TOKEN_EXPIRY_COOKIE);
