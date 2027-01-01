@@ -244,7 +244,6 @@ export async function submitWebhookForm(data: string) {
   }
 
   try {
-    console.log("data", validation.data);
     const response = await authenticatedBackendFetch("webhook", {
       method: "POST",
       headers: {
