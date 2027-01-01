@@ -1,5 +1,11 @@
 # Dev email sign-in checks (SCRUM-800)
 
+## Pull request preview
+
+On a Vercel Preview or Netlify Deploy Preview, visit `/login?emailLogin=1`. Switch between **Email**, **OTP** and **Magic Link** using the preview controls. Expect read-only examples, no email requests, no link verification and no sign-in. **Use password instead** should return to the original form at `/login`.
+
+## Dev integration
+
 Use an approved dev test mailbox and synthetic accounts. Record only the scenario, browser, status, elapsed time and outcome. Do not save request bodies, cookies, email content or links.
 
 Run `npm ci` and `npm run check`. Use dev backend endpoints for both `BACKEND_API_ENDPOINT` and `NEXT_PUBLIC_API_ENDPOINT`, and set `NEXT_PUBLIC_RSVP_PAGE_URL` to the dev RSVP page. For the opt-in flow set the following server variables.

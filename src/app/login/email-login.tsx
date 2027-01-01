@@ -13,18 +13,27 @@ const linkClass =
 const unavailable = "Email sign-in is unavailable. Try again or use your password.";
 const invalid = "This link is invalid or expired. Request a new email to try again.";
 
-export function EmailLogin({ confirm = false }: { confirm?: boolean }) {
-  const [email, setEmail] = useState("");
+const previewSteps = { email: "Email", code: "OTP", link: "Magic Link" };
+
+export function EmailLogin({
+  confirm = false,
+  preview,
+}: {
+  confirm?: boolean;
+  preview?: keyof typeof previewSteps;
+}) {
+  const [email, setEmail] = useState(preview ? "alex@example.com" : "");
   const [sentAt, setSentAt] = useState(0);
-  const [secondsLeft, setSecondsLeft] = useState(0);
-  const [code, setCode] = useState("");
+  const showCode = preview === "code" || sentAt > 0;
+  const [secondsLeft, setSecondsLeft] = useState(preview === "code" ? 600 : 0);
+  const [code, setCode] = useState(preview === "code" ? "12345678" : "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [maskedEmail, setMaskedEmail] = useState("");
+  const [maskedEmail, setMaskedEmail] = useState(preview === "link" ? "a***@example.com" : "");
   const linkToken = useRef<string | null>(null);
 
   useEffect(() => {
-    if (!confirm || linkToken.current !== null) return;
+    if (preview || !confirm || linkToken.current !== null) return;
     const token = new URLSearchParams(window.location.hash.slice(1)).get("token") ?? "";
     window.history.replaceState(window.history.state, "", window.location.pathname);
     linkToken.current = token;
@@ -35,7 +44,7 @@ export function EmailLogin({ confirm = false }: { confirm?: boolean }) {
     previewLink(token)
       .then(mask => (mask ? setMaskedEmail(mask) : setError(invalid)))
       .catch(() => setError(unavailable));
-  }, [confirm]);
+  }, [confirm, preview]);
 
   useEffect(() => {
     if (!sentAt) return;
@@ -48,6 +57,7 @@ export function EmailLogin({ confirm = false }: { confirm?: boolean }) {
   }, [sentAt]);
 
   async function sendEmail() {
+    if (preview) return;
     setError("");
     setBusy(true);
     try {
@@ -67,6 +77,10 @@ export function EmailLogin({ confirm = false }: { confirm?: boolean }) {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (preview) {
+      if (preview === "email") window.location.assign("/login?emailLogin=1&step=code");
+      return;
+    }
     if (busy) return;
     if (!confirm && !sentAt) return sendEmail();
     if (confirm && !maskedEmail) return;
@@ -92,7 +106,7 @@ export function EmailLogin({ confirm = false }: { confirm?: boolean }) {
         <header className="text-center">
           <Mail className="mx-auto mb-4 text-sky-900" aria-hidden />
           <h1 className="text-3xl font-bold">
-            {confirm ? "Confirm sign-in" : sentAt ? "Check your email" : "Sign in by email"}
+            {confirm ? "Confirm sign-in" : showCode ? "Check your email" : "Sign in by email"}
           </h1>
           <p className="mt-2 text-sm text-gray-600" aria-live="polite">
             {confirm ? (
@@ -103,7 +117,7 @@ export function EmailLogin({ confirm = false }: { confirm?: boolean }) {
               ) : error ? null : (
                 "Checking your link…"
               )
-            ) : sentAt ? (
+            ) : showCode ? (
               <>
                 If your account is eligible, we sent a code and a link to{" "}
                 <strong className="break-all">{email}</strong>. Use either one within 10 minutes.
@@ -115,7 +129,7 @@ export function EmailLogin({ confirm = false }: { confirm?: boolean }) {
         </header>
         <form onSubmit={submit} className="space-y-4">
           {!confirm &&
-            (sentAt ? (
+            (showCode ? (
               <label className="block text-sm font-medium" key="code">
                 8-digit code
                 <input
@@ -126,7 +140,8 @@ export function EmailLogin({ confirm = false }: { confirm?: boolean }) {
                   pattern="[0-9]{8}"
                   maxLength={8}
                   required
-                  autoFocus
+                  autoFocus={!preview}
+                  readOnly={!!preview}
                   value={code}
                   disabled={busy || !secondsLeft}
                   onChange={event => setCode(event.target.value)}
@@ -140,6 +155,7 @@ export function EmailLogin({ confirm = false }: { confirm?: boolean }) {
                   type="email"
                   autoComplete="email"
                   placeholder="name@example.com"
+                  readOnly={!!preview}
                   maxLength={254}
                   required
                   value={email}
@@ -162,18 +178,20 @@ export function EmailLogin({ confirm = false }: { confirm?: boolean }) {
             <button
               type="submit"
               className={buttonClass}
-              disabled={busy || (sentAt > 0 && !secondsLeft)}
+              disabled={
+                busy || (sentAt > 0 && !secondsLeft) || preview === "code" || preview === "link"
+              }
             >
               {busy
                 ? "Please wait…"
                 : confirm
                   ? "Confirm and sign in"
-                  : sentAt
+                  : showCode
                     ? "Sign in with code"
                     : "Send sign-in email"}
             </button>
           )}
-          {sentAt > 0 && (
+          {showCode && (
             <div className="flex items-center justify-between gap-3">
               <button
                 className={`${linkClass} disabled:text-gray-500 disabled:no-underline`}
@@ -188,6 +206,7 @@ export function EmailLogin({ confirm = false }: { confirm?: boolean }) {
                 type="button"
                 disabled={busy}
                 onClick={() => {
+                  if (preview) return window.location.assign("/login?emailLogin=1");
                   setSentAt(0);
                   setCode("");
                   setError("");
@@ -208,6 +227,23 @@ export function EmailLogin({ confirm = false }: { confirm?: boolean }) {
             Use password instead
           </a>
         </div>
+        {preview && (
+          <aside className="rounded-xl bg-slate-50 p-3 text-center text-xs text-slate-600">
+            <p>Preview only · Email delivery and sign-in are off.</p>
+            <nav aria-label="Preview screens" className="mt-3 flex gap-1">
+              {Object.entries(previewSteps).map(([step, label]) => (
+                <a
+                  key={step}
+                  href={`/login?emailLogin=1&step=${step}`}
+                  aria-current={step === preview ? "page" : undefined}
+                  className="flex-1 rounded-md py-2 font-medium hover:bg-slate-200 aria-[current=page]:bg-sky-950 aria-[current=page]:text-white"
+                >
+                  {label}
+                </a>
+              ))}
+            </nav>
+          </aside>
+        )}
       </div>
     </main>
   );
