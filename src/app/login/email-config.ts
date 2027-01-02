@@ -1,13 +1,11 @@
 import "server-only";
 import { headers } from "next/headers";
-import { previewLoginOrigin } from "@/lib/login-preview";
+import { PREVIEW_EMAIL_API, previewLoginOrigin } from "@/lib/login-preview";
 
 export function emailLoginConfig() {
   if (process.env.TPET_DEPLOY_PREVIEW === "true") {
     const origin = previewLoginOrigin(headers().get("host"));
-    return origin
-      ? { origin, api: "https://w541w7ky51.execute-api.us-east-1.amazonaws.com/dev" }
-      : null;
+    return origin ? { origin, api: PREVIEW_EMAIL_API } : null;
   }
 
   const api = process.env.EMAIL_LOGIN_API_URL?.trim();

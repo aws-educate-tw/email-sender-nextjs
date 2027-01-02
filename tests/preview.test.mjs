@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { allowLoginAction, previewLoginOrigin } from "../src/lib/login-preview.ts";
+import {
+  allowLoginAction,
+  loginRetryMessage,
+  loginSourceHeaders,
+  previewLoginOrigin,
+  requestLoginSource,
+} from "../src/lib/login-preview.ts";
 
 const devBuild = {
   CONTEXT: "production",
@@ -15,6 +21,7 @@ const devBuild = {
 
 const host = "deploy-preview-139--tpet-dev-aws-educate.netlify.app";
 const origin = `https://${host}`;
+const source = `1740000000.${"a".repeat(32)}.${"f".repeat(64)}`;
 const loginBuild = {
   CONTEXT: "deploy-preview",
   REVIEW_ID: "139",
@@ -56,6 +63,13 @@ for (const [name, overrides, preview, devSite, livePreview = false] of [
     Object.assign(process.env, config.env);
     assert.equal(previewLoginOrigin(host), livePreview ? origin : null);
     assert.equal(allowLoginAction(new Headers({ host, origin })), !preview || livePreview);
+    const request = new Headers({ host, origin, "X-TPET-Source": "not-a-receipt" });
+    assert.deepEqual(
+      loginSourceHeaders(request, source),
+      livePreview ? { "X-TPET-Source": source } : {}
+    );
+    assert.deepEqual(loginSourceHeaders(request), {});
+    assert.equal(!!loginRetryMessage(new Response(null, { status: 429 })), livePreview);
     if (preview) {
       assert.equal(allowLoginAction(new Headers({ host })), false);
       assert.equal(allowLoginAction(new Headers({ origin })), false);
@@ -64,3 +78,72 @@ for (const [name, overrides, preview, devSite, livePreview = false] of [
     }
   });
 }
+
+function setupPreview(t) {
+  const original = process.env;
+  process.env = { ...original, TPET_LOGIN_PREVIEW_ORIGIN: origin, TPET_DEPLOY_PREVIEW: "true" };
+  globalThis.window = { location: new URL(origin + "/login/confirm#private") };
+  t.after(() => {
+    process.env = original;
+    delete globalThis.window;
+  });
+}
+
+test("only the approved origin requests anonymous receipts and forwards well-formed values", async t => {
+  setupPreview(t);
+  const fetch = t.mock.method(globalThis, "fetch", async () => Response.json({ source }));
+  assert.equal(await requestLoginSource(), source);
+  const [url, options] = fetch.mock.calls[0].arguments;
+  assert.equal(url, "https://w541w7ky51.execute-api.us-east-1.amazonaws.com/dev/source");
+  assert.equal(options.credentials, "omit");
+  assert.equal(options.referrerPolicy, "no-referrer");
+  assert.equal(options.cache, "no-store");
+  assert.equal(options.redirect, "error");
+  assert.ok(options.signal instanceof AbortSignal);
+  assert.equal(options.body, undefined);
+  assert.equal(options.headers, undefined);
+
+  window.location = new URL(origin + ".example");
+  assert.equal(await requestLoginSource(), undefined);
+  window.location = new URL(origin);
+  process.env.TPET_DEPLOY_PREVIEW = "false";
+  assert.equal(await requestLoginSource(), undefined);
+  assert.equal(fetch.mock.callCount(), 1);
+});
+
+test("missing, malformed, or cross-origin receipts are omitted", t => {
+  setupPreview(t);
+  for (const value of [undefined, [], source + "\r\n", source.slice(1), source.toUpperCase()]) {
+    assert.deepEqual(loginSourceHeaders(new Headers({ host, origin }), value), {});
+  }
+  assert.deepEqual(
+    loginSourceHeaders(new Headers({ host, origin: origin + ".example" }), source),
+    {}
+  );
+  assert.deepEqual(
+    loginSourceHeaders(new Headers({ host: host + ".example", origin }), source),
+    {}
+  );
+});
+
+test("source failures leave the normal login request available", async t => {
+  setupPreview(t);
+  const fetch = t.mock.method(globalThis, "fetch", async () => Response.json({ source: "bad" }));
+  assert.equal(await requestLoginSource(), undefined);
+  fetch.mock.mockImplementation(async () => Response.json({ source }, { status: 503 }));
+  assert.equal(await requestLoginSource(), undefined);
+  fetch.mock.mockImplementation(async () => {
+    throw new Error("timeout");
+  });
+  assert.equal(await requestLoginSource(), undefined);
+});
+
+test("429 retry hints use a bounded delay", t => {
+  setupPreview(t);
+  const hint = value =>
+    loginRetryMessage(new Response(null, { status: 429, headers: { "Retry-After": value } }));
+  assert.match(hint("1"), /in 1 second\./);
+  assert.match(hint("32"), /in 32 seconds\./);
+  assert.match(hint("not-a-delay"), /in 60 seconds\./);
+  assert.equal(loginRetryMessage(new Response(null, { status: 400 })), undefined);
+});

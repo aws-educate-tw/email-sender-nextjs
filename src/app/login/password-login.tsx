@@ -4,6 +4,7 @@ import { FormEvent, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowRight, Eye, EyeOff, Mail } from "lucide-react";
 import { submitLogin, submitChangePassword } from "@/lib/actions";
+import { requestLoginSource } from "@/lib/login-preview";
 import { showSessionExpiredNotice } from "@/lib/authenticated-fetch";
 import PasskeyButtons from "./passkey-buttons";
 import { DEFAULT_LOGIN_RETURN } from "@/lib/login-return";
@@ -97,7 +98,10 @@ export default function PasswordLogin({
         }
         return;
       }
-      const response = await submitLogin(JSON.stringify({ account, password: value("password") }));
+      const response = await submitLogin(
+        JSON.stringify({ account, password: value("password") }),
+        await requestLoginSource()
+      );
       if ("success" in response && response.success) {
         router.push(returnTo);
         router.refresh();

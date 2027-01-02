@@ -3,6 +3,7 @@
 import { cookies, headers } from "next/headers";
 import { z } from "zod";
 import { loginReturnPath } from "@/lib/login-return";
+import { loginRetryMessage, loginSourceHeaders } from "@/lib/login-preview";
 import { clearSharedLogin } from "@/lib/shared-login-cookies";
 import {
   ACCESS_TOKEN_COOKIE,
@@ -21,19 +22,29 @@ const cookieOptions = {
   path: "/",
 };
 
-async function post(path: "request" | "preview" | "verify", body: Record<string, string>) {
+async function post(
+  path: "request" | "preview" | "verify",
+  body: Record<string, string>,
+  source?: string
+) {
   const config = emailLoginConfig();
   if (!config || headers().get("origin") !== config.origin) return unavailable;
 
   try {
     const response = await fetch(`${config.api}/${path}`, {
       method: "POST",
-      headers: { "Content-Type": "application/json", Origin: config.origin },
+      headers: {
+        "Content-Type": "application/json",
+        Origin: config.origin,
+        ...loginSourceHeaders(headers(), source),
+      },
       body: JSON.stringify(body),
       cache: "no-store",
       redirect: "error",
       signal: AbortSignal.timeout(28000),
     });
+    const retry = loginRetryMessage(response);
+    if (retry) return { status: "limited", message: retry } as const;
     if (response.status === 400) return invalid;
     if (!response.ok) return unavailable;
     return { status: "ok", data: await response.json() } as const;
@@ -42,15 +53,19 @@ async function post(path: "request" | "preview" | "verify", body: Record<string,
   }
 }
 
-export async function requestEmail(email: string, returnTo: string) {
+export async function requestEmail(email: string, returnTo: string, source?: string) {
   const parsed = z.string().trim().email().max(254).safeParse(email);
   if (!parsed.success) return invalid;
   const previous = cookies().get(REQUEST_COOKIE)?.value;
-  const result = await post("request", {
-    email: parsed.data,
-    return_path: loginReturnPath(returnTo),
-    ...(previous && { previous_request_id: previous }),
-  });
+  const result = await post(
+    "request",
+    {
+      email: parsed.data,
+      return_path: loginReturnPath(returnTo),
+      ...(previous && { previous_request_id: previous }),
+    },
+    source
+  );
   if (result.status !== "ok") return result;
   const data = result.data;
   const retryAfter = data?.retry_after ?? 60;
@@ -72,15 +87,15 @@ export async function requestEmail(email: string, returnTo: string) {
   return { status: "ok", expiresIn, retryAfter } as const;
 }
 
-export async function previewLink(token: string) {
+export async function previewLink(token: string, source?: string) {
   if (typeof token !== "string" || !token || token.length > 512) return invalid;
-  const result = await post("preview", { token });
+  const result = await post("preview", { token }, source);
   if (result.status !== "ok") return result;
   const mask = result.data?.masked_email;
   return typeof mask === "string" && mask ? ({ status: "ok", mask } as const) : unavailable;
 }
 
-export async function verifyEmail(proof: { code: string } | { token: string }) {
+export async function verifyEmail(proof: { code: string } | { token: string }, source?: string) {
   let payload: Record<string, string>;
   if ("code" in proof) {
     const requestId = cookies().get(REQUEST_COOKIE)?.value;
@@ -91,7 +106,7 @@ export async function verifyEmail(proof: { code: string } | { token: string }) {
     payload = { token: proof.token };
   }
 
-  const response = await post("verify", payload);
+  const response = await post("verify", payload, source);
   if (response.status !== "ok") return response;
   const result = response.data;
   if (

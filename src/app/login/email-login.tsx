@@ -3,6 +3,7 @@
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, Mail } from "lucide-react";
 import { DEFAULT_LOGIN_RETURN } from "@/lib/login-return";
+import { requestLoginSource } from "@/lib/login-preview";
 import { previewLink, requestEmail, verifyEmail } from "./email-actions";
 import styles from "./login.module.css";
 
@@ -39,9 +40,12 @@ export function EmailLogin({
       return;
     }
     // Resolve the masked destination only. Redemption requires explicit confirmation.
-    previewLink(token)
+    requestLoginSource()
+      .then(source => previewLink(token, source))
       .then(result => {
         if (result.status === "ok") setMaskedEmail(result.mask);
+        else if (result.status === "limited")
+          setError(`${result.message} Reopen your email link to retry.`);
         else setError(result.status === "invalid" ? invalid : unavailable);
       })
       .catch(() => setError(unavailable));
@@ -64,7 +68,7 @@ export function EmailLogin({
     setError("");
     setBusy(true);
     try {
-      const result = await requestEmail(email, returnTo);
+      const result = await requestEmail(email, returnTo, await requestLoginSource());
       if (result.status === "ok") {
         const now = Date.now();
         setExpiresAt(now + result.expiresIn * 1000);
@@ -72,6 +76,8 @@ export function EmailLogin({
         setSecondsLeft(result.expiresIn);
         setResendIn(result.retryAfter);
         setCode("");
+      } else if (result.status === "limited") {
+        setError(result.message);
       } else if (result.status === "wait") {
         setError(`Please wait ${result.retryAfter} seconds before requesting another email.`);
       } else {
@@ -92,18 +98,15 @@ export function EmailLogin({
     setError("");
     try {
       const proof = confirm ? { token: linkToken.current ?? "" } : { code };
-      const result = await verifyEmail(proof);
+      const result = await verifyEmail(proof, await requestLoginSource());
       if (result.status === "ok") {
         window.location.replace(result.returnTo);
         return;
       }
-      setError(
-        result.status === "unavailable"
-          ? unavailable
-          : confirm
-            ? invalid
-            : "Code invalid or expired. Check your latest email or resend."
-      );
+      if (result.status === "limited") setError(result.message);
+      else if (result.status === "unavailable") setError(unavailable);
+      else
+        setError(confirm ? invalid : "Code invalid or expired. Check your latest email or resend.");
     } catch {
       setError(unavailable);
     }

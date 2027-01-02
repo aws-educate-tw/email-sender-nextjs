@@ -4,7 +4,7 @@ import { clearSharedLogin, SHARED_LOGIN_COOKIE } from "@/lib/shared-login-cookie
 import { logoutUrl, settings } from "@/app/login/passkey/flow";
 import { redirect } from "next/navigation";
 import { expiredLoginUrl } from "@/lib/login-return";
-import { allowLoginAction } from "@/lib/login-preview";
+import { allowLoginAction, loginRetryMessage, loginSourceHeaders } from "@/lib/login-preview";
 import { z } from "zod";
 import {
   ACCESS_TOKEN_COOKIE,
@@ -122,7 +122,7 @@ export async function submitForm(data: string) {
   }
 }
 
-export async function submitLogin(data: string) {
+export async function submitLogin(data: string, source?: string) {
   if (!allowLoginAction(headers())) {
     return { message: "Sign-in is disabled in previews." };
   }
@@ -144,10 +144,14 @@ export async function submitLogin(data: string) {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
+        ...loginSourceHeaders(headers(), source),
       },
+      ...(process.env.TPET_LOGIN_PREVIEW_ORIGIN && { redirect: "error" as const }),
       body: JSON.stringify(validation.data),
     });
 
+    const retry = loginRetryMessage(response);
+    if (retry) return { message: retry };
     const result = await response.json();
 
     if (!response.ok) {
@@ -181,7 +185,7 @@ export async function submitLogin(data: string) {
       message: result.message || "Login successful",
     };
   } catch (error: any) {
-    console.error("Error during API call:", error);
+    console.error("Login request failed");
     return {
       message: "Error: Failed to Login. Please try again.",
       error: error.message,
