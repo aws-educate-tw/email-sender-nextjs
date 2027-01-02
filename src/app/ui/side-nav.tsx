@@ -8,7 +8,11 @@ export default function SideNav() {
   const router = useRouter();
 
   const signout = async () => {
-    await submitLogout();
+    const destination = await submitLogout();
+    if (destination) {
+      window.location.assign(destination);
+      return;
+    }
     router.push("/");
     router.refresh();
   };

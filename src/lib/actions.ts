@@ -1,6 +1,10 @@
 "use server";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
+import { clearSharedLogin, SHARED_LOGIN_COOKIE } from "@/lib/shared-login-cookies";
+import { logoutUrl, settings } from "@/app/login/passkey/flow";
 import { redirect } from "next/navigation";
+import { expiredLoginUrl } from "@/lib/login-return";
+import { allowLoginAction, loginRetryMessage, loginSourceHeaders } from "@/lib/login-preview";
 import { z } from "zod";
 import {
   ACCESS_TOKEN_COOKIE,
@@ -108,7 +112,7 @@ export async function submitForm(data: string) {
     };
   } catch (error: any) {
     if (error instanceof AuthenticationError) {
-      redirect("/login?reason=session-expired");
+      redirect(expiredLoginUrl("/emailService"));
     }
     return {
       status: "error",
@@ -118,7 +122,10 @@ export async function submitForm(data: string) {
   }
 }
 
-export async function submitLogin(data: string) {
+export async function submitLogin(data: string, source?: string) {
+  if (!allowLoginAction(headers())) {
+    return { message: "Sign-in is disabled in previews." };
+  }
   const parsedData = JSON.parse(data);
   const validation = loginSchema.safeParse(parsedData);
 
@@ -138,9 +145,16 @@ export async function submitLogin(data: string) {
       headers: {
         "Content-Type": "application/json",
       },
-      body: JSON.stringify(validation.data),
+      ...(process.env.TPET_LOGIN_PREVIEW_ORIGIN && { redirect: "error" as const }),
+      // The password route traverses CloudFront before reaching the dev gateway.
+      body: JSON.stringify({
+        ...validation.data,
+        login_source: loginSourceHeaders(headers(), source)["X-TPET-Source"],
+      }),
     });
 
+    const retry = loginRetryMessage(response);
+    if (retry) return { message: retry };
     const result = await response.json();
 
     if (!response.ok) {
@@ -165,6 +179,7 @@ export async function submitLogin(data: string) {
     }
 
     const tokenExpiryTime = getTokenExpiryTime().toString();
+    clearSharedLogin();
     cookies().set(ACCESS_TOKEN_COOKIE, result.access_token, authCookieOptions);
     cookies().set(TOKEN_EXPIRY_COOKIE, tokenExpiryTime, authCookieOptions);
 
@@ -173,7 +188,7 @@ export async function submitLogin(data: string) {
       message: result.message || "Login successful",
     };
   } catch (error: any) {
-    console.error("Error during API call:", error);
+    console.error("Login request failed");
     return {
       message: "Error: Failed to Login. Please try again.",
       error: error.message,
@@ -182,11 +197,18 @@ export async function submitLogin(data: string) {
 }
 
 export async function submitLogout() {
+  const shared = cookies().get(SHARED_LOGIN_COOKIE)?.value === "1";
+  clearSharedLogin();
   cookies().delete(ACCESS_TOKEN_COOKIE);
   cookies().delete(TOKEN_EXPIRY_COOKIE);
+  const config = shared && settings(headers().get("host"));
+  return config ? logoutUrl(config) : null;
 }
 
 export async function submitChangePassword(data: string) {
+  if (!allowLoginAction(headers())) {
+    return { message: "Password changes are disabled in previews." };
+  }
   const parsedData = JSON.parse(data);
   const validation = changePasswordSchema.safeParse(parsedData);
 
@@ -243,7 +265,6 @@ export async function submitWebhookForm(data: string) {
   }
 
   try {
-    console.log("data", validation.data);
     const response = await authenticatedBackendFetch("webhook", {
       method: "POST",
       headers: {
@@ -274,7 +295,7 @@ export async function submitWebhookForm(data: string) {
     };
   } catch (error: any) {
     if (error instanceof AuthenticationError) {
-      redirect("/login?reason=session-expired");
+      redirect(expiredLoginUrl("/webhookService"));
     }
     console.error("Error during API call:", error);
     return {

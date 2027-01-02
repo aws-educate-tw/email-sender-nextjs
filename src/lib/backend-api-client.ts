@@ -26,7 +26,9 @@ function resolveWithinBase(pathname: string, baseUrl: URL): URL {
 
 export function getBackendApiUrl(pathname: string): URL {
   const endpoint = (
-    process.env.BACKEND_API_ENDPOINT || process.env.NEXT_PUBLIC_API_ENDPOINT
+    process.env.TPET_DEPLOY_PREVIEW === "true"
+      ? "https://api.tpet.aws-educate.tw/dev"
+      : process.env.BACKEND_API_ENDPOINT || process.env.NEXT_PUBLIC_API_ENDPOINT
   )?.trim();
 
   if (!endpoint) {
