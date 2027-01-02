@@ -3,6 +3,11 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import {
+  openTrackingRestriction,
+  readEmailSubmission,
+  unconfirmedSubmission,
+} from "@/lib/email-submission";
+import {
   ACCESS_TOKEN_COOKIE,
   TOKEN_EXPIRY_COOKIE,
   TOKEN_MAX_AGE_SECONDS,
@@ -26,6 +31,7 @@ const formSchema = z.object({
   cc: z.array(z.string().email("Invalid email address")).optional(),
   attachment_file_ids: z.array(z.string()).optional(),
   is_generate_certificate: z.boolean().optional(),
+  track_opens: z.boolean().optional(),
   run_type: z.string().optional(),
   campaign_id: z.string().optional(),
   campaign_start_time: z.string().optional(),
@@ -87,6 +93,15 @@ export async function submitForm(data: string) {
     };
   }
 
+  const { track_opens, cc, bcc, run_type } = validation.data;
+  if (track_opens) {
+    if (process.env.NEXT_PUBLIC_EMAIL_OPEN_TRACKING_ENABLED !== "true") {
+      return { status: "error", message: "Open tracking is unavailable for this send." };
+    }
+    const restriction = openTrackingRestriction({ cc, bcc, isRsvp: run_type === "RSVP" });
+    if (restriction) return { status: "error", message: restriction };
+  }
+
   try {
     const response = await authenticatedBackendFetch("send-email", {
       method: "POST",
@@ -95,26 +110,13 @@ export async function submitForm(data: string) {
       },
       body: JSON.stringify(validation.data),
     });
-    console.log("response", response);
 
-    const result = await response.json();
-    console.log("result", result);
-    return {
-      status: result.status,
-      message: result.message,
-      request_id: result.request_id,
-      timestamp: result.timestamp,
-      sqs_message_id: result.sqs_message_id,
-    };
-  } catch (error: any) {
+    return await readEmailSubmission(response);
+  } catch (error) {
     if (error instanceof AuthenticationError) {
       redirect("/login?reason=session-expired");
     }
-    return {
-      status: "error",
-      message: "Error: Failed to Send Form Data. Please try again.",
-      error: error.message,
-    };
+    return unconfirmedSubmission;
   }
 }
 

@@ -1,10 +1,12 @@
-import React, { useState, useCallback } from "react";
+import React, { useState } from "react";
 import { Send, X, Check, Paperclip, User, FileText, Table, Download } from "lucide-react";
+import Link from "next/link";
 import { submitForm } from "@/lib/actions";
+import { openTrackingRestriction, unconfirmedSubmission } from "@/lib/email-submission";
 import Modal from "@/app/ui/emailService/modal";
 import SpreadsheetPreview from "@/app/ui/emailService/spreadsheet-preview";
 import TemplatePreview from "@/app/ui/emailService/template-preview";
-import { Excel, EmailDataType } from "@/app/ui/emailService/type";
+import { EmailDataType } from "@/app/ui/emailService/type";
 
 interface ReviewProps {
   emailData: EmailDataType;
@@ -12,15 +14,22 @@ interface ReviewProps {
 }
 
 export default function EmailServiceReview({ emailData, onSubmit }: ReviewProps) {
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [isSuccess, setIsSuccess] = useState(false);
+  const [stage, setStage] = useState<"ready" | "submitting" | "success" | "unconfirmed">("ready");
+  const isSubmitting = stage === "submitting";
+  const isSuccess = stage === "success";
   const [error, setError] = useState<string | null>(null);
   const [showTemplateModal, setShowTemplateModal] = useState(false);
   const [showSpreadsheetModal, setShowSpreadsheetModal] = useState(false);
+  const [trackOpens, setTrackOpens] = useState(false);
+  const trackingAvailable = process.env.NEXT_PUBLIC_EMAIL_OPEN_TRACKING_ENABLED === "true";
+  const trackingPreview = process.env.NEXT_PUBLIC_EMAIL_OPEN_TRACKING_PREVIEW === "true";
+  const restriction = openTrackingRestriction(emailData);
+  const canTrack = trackingAvailable && !restriction;
 
   const handleSend = async () => {
-    setIsSubmitting(true);
-    setIsSuccess(false);
+    if (stage !== "ready") return;
+    setError(null);
+    setStage("submitting");
 
     const formData: any = {
       subject: emailData.subject,
@@ -35,6 +44,7 @@ export default function EmailServiceReview({ emailData, onSubmit }: ReviewProps)
     if (emailData.replyTo?.trim()) formData.reply_to = emailData.replyTo.trim();
     if (emailData.cc?.length) formData.cc = emailData.cc;
     if (emailData.bcc?.length) formData.bcc = emailData.bcc;
+    if (canTrack && trackOpens) formData.track_opens = true;
     if (emailData.attachments?.length)
       formData.attachment_file_ids = emailData.attachments.map(f => f.file_id);
     if (
@@ -51,28 +61,20 @@ export default function EmailServiceReview({ emailData, onSubmit }: ReviewProps)
 
     try {
       const res = await submitForm(JSON.stringify(formData));
-      console.log("Submission result:", res);
 
       if (res.status === "SUCCESS") {
-        console.log("Email sent successfully:", res);
-        setIsSuccess(true);
+        setStage("success");
         setTimeout(() => onSubmit(), 3000);
+      } else if (res.status === "error") {
+        setError(res.message || "The request was rejected.");
+        setStage("ready");
       } else {
-        console.error("Error sending email:", res);
-        setError(res.message || "Error sending email");
-        alert(res.message || "Error sending email");
-        console.error("Error", error);
+        setStage("unconfirmed");
       }
-    } catch (err: any) {
-      setError("Submission failed: " + err.message);
-    } finally {
-      setIsSubmitting(false);
+    } catch {
+      setStage("unconfirmed");
     }
   };
-
-  const handleSpreadsheetChange = useCallback((updatedData: Excel[]) => {
-    console.log("Spreadsheet data changed:", updatedData);
-  }, []);
 
   return (
     <>
@@ -289,6 +291,53 @@ export default function EmailServiceReview({ emailData, onSubmit }: ReviewProps)
           </div>
         </div>
 
+        {trackingAvailable && (
+          <div className="flex items-start gap-3 rounded-lg border border-gray-200 bg-gray-50 p-4">
+            <input
+              type="checkbox"
+              id="track-opens"
+              aria-describedby="track-opens-help"
+              checked={canTrack && trackOpens}
+              onChange={event => setTrackOpens(event.target.checked)}
+              disabled={!canTrack || stage !== "ready"}
+              className="mt-1 h-4 w-4 shrink-0 rounded border-gray-300 text-sky-950 focus:ring-sky-800"
+            />
+            <div>
+              <label htmlFor="track-opens" className="font-semibold text-gray-900">
+                Track opens for this send
+              </label>
+              <p id="track-opens-help" className="mt-1 text-sm text-gray-600">
+                {restriction ?? (
+                  <>
+                    {trackingPreview && (
+                      <strong className="mb-1 block text-sky-950">
+                        Preview test only. My spreadsheet must contain only the email address I
+                        signed in with. By checking this box, I consent to open tracking and 90 days
+                        of data retention. A tracking notice will be added to the email
+                        automatically.
+                      </strong>
+                    )}
+                    Add a small tracking image to each email. Email History shows the first and
+                    latest loads, how often the image loaded, and the estimated open rate. Mail apps
+                    can preload or block images, so this cannot confirm that someone read the email.
+                  </>
+                )}
+              </p>
+            </div>
+          </div>
+        )}
+
+        {stage === "unconfirmed" && (
+          <p role="alert" className="rounded-lg bg-amber-50 p-4 text-amber-900">
+            {unconfirmedSubmission.message}
+          </p>
+        )}
+        {error && (
+          <p role="alert" className="text-sm text-red-700">
+            {error}
+          </p>
+        )}
+
         {/* Modals */}
         <Modal
           isOpen={showSpreadsheetModal}
@@ -296,11 +345,7 @@ export default function EmailServiceReview({ emailData, onSubmit }: ReviewProps)
           title="Spreadsheet Preview"
         >
           {emailData.spreadsheetFileUrl ? (
-            <SpreadsheetPreview
-              fileUrl={emailData.spreadsheetFileUrl}
-              readOnly
-              onTableChange={handleSpreadsheetChange}
-            />
+            <SpreadsheetPreview fileUrl={emailData.spreadsheetFileUrl} readOnly />
           ) : (
             <p className="italic text-center text-slate-500">No spreadsheet available</p>
           )}
@@ -320,27 +365,36 @@ export default function EmailServiceReview({ emailData, onSubmit }: ReviewProps)
 
       {/* Actions */}
       <div className="flex justify-center md:justify-end gap-3 flex-wrap">
-        <button
-          className={`px-4 py-3 text-base rounded-lg text-white font-medium flex items-center ${isSuccess ? "bg-green-600 hover:bg-green-700" : "bg-sky-950 hover:bg-sky-900"} ${isSubmitting ? "opacity-80" : ""}`}
-          onClick={handleSend}
-          disabled={isSubmitting || isSuccess}
-        >
-          {isSubmitting ? (
-            <>
-              <span className="loader mr-2" /> Sending...
-            </>
-          ) : isSuccess ? (
-            <>
-              <Check className="w-5 h-5" />
-              Sent
-            </>
-          ) : (
-            <div className="flex items-center gap-2">
-              <Send className="w-5 h-5" />
-              Send
-            </div>
-          )}
-        </button>
+        {stage === "unconfirmed" ? (
+          <Link
+            href="/emailHistory"
+            className="rounded-lg bg-sky-950 px-4 py-3 font-medium text-white hover:bg-sky-900"
+          >
+            Check Email History
+          </Link>
+        ) : (
+          <button
+            className={`px-4 py-3 text-base rounded-lg text-white font-medium flex items-center ${isSuccess ? "bg-green-600 hover:bg-green-700" : "bg-sky-950 hover:bg-sky-900"} ${isSubmitting ? "opacity-80" : ""}`}
+            onClick={handleSend}
+            disabled={isSubmitting || isSuccess}
+          >
+            {isSubmitting ? (
+              <>
+                <span className="loader mr-2" /> Sending...
+              </>
+            ) : isSuccess ? (
+              <>
+                <Check className="w-5 h-5" />
+                Sent
+              </>
+            ) : (
+              <div className="flex items-center gap-2">
+                <Send className="w-5 h-5" />
+                Send
+              </div>
+            )}
+          </button>
+        )}
       </div>
     </>
   );
