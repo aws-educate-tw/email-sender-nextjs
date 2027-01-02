@@ -11,7 +11,7 @@ const config = {
   host: "tpet-outline-dev-000000000000.auth.us-east-1.amazoncognito.com",
   id: "fixture-client",
   secret: "fixture-only",
-  services: ["surveycake", "postman"],
+  services: ["test-automation", "test-runner"],
 };
 
 test("only the configured dev build, domain and API enable the check", () => {
@@ -28,6 +28,8 @@ test("only the configured dev build, domain and API enable the check", () => {
   process.env.NEXT_PUBLIC_API_ENDPOINT = "https://api.tpet.aws-educate.tw/prod";
   assert.equal(settings(host), null);
   process.env.NEXT_PUBLIC_API_ENDPOINT = process.env.BACKEND_API_ENDPOINT;
+  process.env.TPET_DEV_PASSKEY = JSON.stringify({ ...config, services: [] });
+  assert.equal(settings(host), null);
   delete process.env.TPET_DEV_PASSKEY;
   assert.equal(settings(host), null);
 });
@@ -37,7 +39,7 @@ const domain = "https://" + config.host;
 const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
 const jwk = await exportJWK(publicKey);
 
-async function complete(t, method, enroll = false) {
+async function complete(t, method, enroll = false, overrides = {}) {
   const { url, value } = await passkeyFlow(config).begin(enroll);
   const params = url.searchParams;
   assert.equal(url.origin + url.pathname, domain + "/oauth2/authorize");
@@ -64,6 +66,7 @@ async function complete(t, method, enroll = false) {
       email_verified: true,
       auth_time: Math.floor(Date.now() / 1000),
       amr: [method],
+      ...overrides,
     })
       .setProtectedHeader({ alg: "RS256", kid: "fixture" })
       .setIssuer(issuer)
@@ -77,6 +80,29 @@ async function complete(t, method, enroll = false) {
   // Simulate the callback arriving on a separate function instance.
   return passkeyFlow(config).finish("?code=fixture&state=" + params.get("state"), value);
 }
+
+test("a callback from another tab does not exchange a code or complete the current attempt", async t => {
+  const { value } = await passkeyFlow(config).begin(false);
+  const exchange = t.mock.method(globalThis, "fetch", () => assert.fail("unexpected exchange"));
+  assert.equal(await passkeyFlow(config).finish("?code=fixture&state=other-tab", value), null);
+  assert.equal(exchange.mock.callCount(), 0);
+});
+
+for (const [reason, claims] of [
+  ["service account", { "cognito:username": "Test-Automation" }],
+  ["unverified email", { email_verified: false }],
+  ["stale sign-in", { auth_time: Math.floor(Date.now() / 1000) - 120 }],
+]) {
+  test("reject a signed response with " + reason, async t => {
+    await assert.rejects(complete(t, "swk", false, claims), /Ineligible login/);
+  });
+}
+
+test("reject a signed response with a mismatched nonce", async t => {
+  await assert.rejects(complete(t, "swk", false, { nonce: "other-request" }), {
+    code: "OAUTH_JWT_CLAIM_COMPARISON_FAILED",
+  });
+});
 
 test("setup returns to the fixed dev registration page", async t => {
   const { setup } = await complete(t, "pwd", true);
