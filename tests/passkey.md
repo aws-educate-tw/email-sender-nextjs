@@ -11,9 +11,12 @@ Run `npm run check` and, on Node 22, `node --experimental-strip-types --test tes
 These tests use local fixtures. The live site must keep the password form
 and must never start the dev flow.
 
-On a Netlify deploy preview or Vercel preview, open `/login` on mobile and
-desktop. Use sample values only. Try **Continue with TPET**, the password
-option, an email with an eight-digit code and the sample magic link.
+On a Netlify deploy preview, branch deploy or Vercel preview, open `/login`
+on mobile and desktop. Use sample values only. Cancel **Continue with TPET**,
+then try the visible password form and **Preview first-time password change**.
+The email option opens the SCRUM-800 preview in a separate tab without
+passing any form values. Replace this preview link with the local email
+entry when the SCRUM-800 branch is integrated.
 Expect a local preview message. No credentials, email requests or tokens
 should travel over the network or appear in the URL. The passkey endpoint
 should return 404. Check that the server actions reject preview submissions

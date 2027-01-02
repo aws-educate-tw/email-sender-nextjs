@@ -11,6 +11,7 @@ const devBuild = {
 for (const [name, overrides, preview, devSite] of [
   ["published dev site", {}, false, true],
   ["Netlify deploy preview", { CONTEXT: "deploy-preview" }, true, false],
+  ["Netlify branch deploy", { CONTEXT: "branch-deploy" }, true, false],
   ["Vercel preview overrides published dev settings", { VERCEL_ENV: "preview" }, true, false],
   ["live TPET domain", { URL: "https://tpet.aws-educate.tw" }, false, false],
   ["other branch on the dev domain", { BRANCH: "main" }, false, false],

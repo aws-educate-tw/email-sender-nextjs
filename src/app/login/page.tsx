@@ -1,20 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { FlaskConical, MapPin } from "lucide-react";
+import { MapPin } from "lucide-react";
 import PasswordLogin from "./password-login";
-import LoginPreview from "./login-preview";
 import styles from "./login.module.css";
 
 export const metadata: Metadata = { title: "Sign in to TPET | AWS Educate" };
 
-export default function Page({
-  searchParams,
-}: {
-  searchParams: { emailLogin?: string; step?: string };
-}) {
-  const preview = process.env.TPET_DEPLOY_PREVIEW === "true";
-  const step = searchParams.emailLogin === "1" ? searchParams.step : undefined;
-
+export default function Page() {
   return (
     <main className={styles.page}>
       <div className={styles.scene}>
@@ -35,17 +27,7 @@ export default function Page({
       </div>
       <section aria-label="TPET sign-in" className={styles.panel}>
         <div className="w-full max-w-[400px]">
-          {preview ? (
-            <>
-              <LoginPreview initial={step === "code" || step === "link" ? step : "email"} />
-              <p className="mt-6 flex items-center justify-center gap-2 text-center text-xs text-slate-600">
-                <FlaskConical size={15} aria-hidden />
-                Preview only · No sign-in or email delivery
-              </p>
-            </>
-          ) : (
-            <PasswordLogin />
-          )}
+          <PasswordLogin />
         </div>
       </section>
     </main>

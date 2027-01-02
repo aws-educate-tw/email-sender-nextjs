@@ -1,5 +1,8 @@
 // Netlify sets CONTEXT during the build, outside the Functions runtime.
-const preview = process.env.CONTEXT === "deploy-preview" || process.env.VERCEL_ENV === "preview";
+const preview =
+  process.env.CONTEXT === "deploy-preview" ||
+  process.env.CONTEXT === "branch-deploy" ||
+  process.env.VERCEL_ENV === "preview";
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
