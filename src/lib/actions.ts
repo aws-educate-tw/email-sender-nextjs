@@ -4,6 +4,7 @@ import { clearSharedLogin, SHARED_LOGIN_COOKIE } from "@/lib/shared-login-cookie
 import { logoutUrl, settings } from "@/app/login/passkey/flow";
 import { redirect } from "next/navigation";
 import { expiredLoginUrl } from "@/lib/login-return";
+import { allowLoginAction } from "@/lib/login-preview";
 import { z } from "zod";
 import {
   ACCESS_TOKEN_COOKIE,
@@ -122,7 +123,7 @@ export async function submitForm(data: string) {
 }
 
 export async function submitLogin(data: string) {
-  if (process.env.TPET_DEPLOY_PREVIEW === "true") {
+  if (!allowLoginAction(headers())) {
     return { message: "Sign-in is disabled in previews." };
   }
   const parsedData = JSON.parse(data);
@@ -198,7 +199,7 @@ export async function submitLogout() {
 }
 
 export async function submitChangePassword(data: string) {
-  if (process.env.TPET_DEPLOY_PREVIEW === "true") {
+  if (!allowLoginAction(headers())) {
     return { message: "Password changes are disabled in previews." };
   }
   const parsedData = JSON.parse(data);

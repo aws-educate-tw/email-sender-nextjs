@@ -1,8 +1,21 @@
 # Dev email sign-in checks (SCRUM-800)
 
+## Mobile trial on PR #139
+
+Use the [fixed Netlify preview](https://deploy-preview-139--tpet-dev-aws-educate.netlify.app/login)
+in Safari or Chrome. This build pins the TPET dev API and its email service.
+The backend email origin must be the same HTTPS origin as the preview.
+Use a verified dev account. Never put passwords, codes or sign-in links in test reports.
+
+1. Check the original password form and the passkey setup and sign-in controls.
+2. Choose **Use an email code or magic link**. Request a message and enter the eight-digit code in the requesting browser. Verify the signed-in account and sign out.
+3. Request a new message. Open its link on a phone and check the preview hostname, masked address, confirmation and signed-in account. Only the confirming browser should sign in.
+4. Check password sign-in again. Confirm that a deploy permalink, a different preview or a cross-origin action cannot submit sign-in requests.
+5. At the end of the trial, restore the dev email origin and remove the preview exception and its registered callbacks together.
+
 ## Inactive deployments
 
-On Netlify deploy previews, branch deploys, Vercel previews and the production site, email sign-in is disabled even if the runtime inherits dev email settings.
+On all other Netlify previews, branch deploys, Vercel previews and the production site, email sign-in is disabled even if the runtime inherits dev email settings.
 
 1. Open `/login`, `/login?emailLogin=1` and `/login?emailLogin=1&step=code`. Expect no email form, simulated results or requests to the email API.
 2. Open `/login/confirm#token=example`. Check that the fragment disappears, a service-unavailable message appears and no email confirmation, session or outbound verification request is created. There must be no redirect carrying the fragment.

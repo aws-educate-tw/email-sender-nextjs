@@ -6,6 +6,8 @@ import { exportJWK, SignJWT } from "jose";
 import { logoutUrl, passkeyFlow, settings } from "../src/app/login/passkey/flow.ts";
 
 const site = "https://tpet-dev.aws-educate.tw";
+const previewSite = "https://deploy-preview-139--tpet-dev-aws-educate.netlify.app";
+const previewHost = new URL(previewSite).host;
 const config = {
   pool: "us-east-1_fixture",
   host: "tpet-outline-dev-000000000000.auth.us-east-1.amazoncognito.com",
@@ -34,17 +36,24 @@ test("only the configured dev build, domain and API enable the check", () => {
   assert.equal(settings(host), null);
 });
 
-const issuer = "https://cognito-idp.us-east-1.amazonaws.com/" + config.pool;
 const domain = "https://" + config.host;
 const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
 const jwk = await exportJWK(publicKey);
 
 async function complete(t, method, enroll = false, overrides = {}, options = {}) {
-  const client = { ...config, enableSession: options.signIn };
-  const { url, value } = await passkeyFlow(client).begin(enroll, "/emailHistory");
+  const client = options.preview
+    ? options.preview.settings(previewHost)
+    : { ...config, enableSession: options.signIn };
+  const flow = options.preview?.passkeyFlow ?? passkeyFlow;
+  const issuer = "https://cognito-idp.us-east-1.amazonaws.com/" + client.pool;
+  const domain = "https://" + client.host;
+  const { url, value } = await flow(client).begin(enroll, "/emailHistory");
   const params = url.searchParams;
   assert.equal(url.origin + url.pathname, domain + "/oauth2/authorize");
-  assert.equal(params.get("redirect_uri"), site + "/login/passkey/callback");
+  assert.equal(
+    params.get("redirect_uri"),
+    (options.preview?.site ?? site) + "/login/passkey/callback"
+  );
   assert.equal(params.get("prompt"), "login");
   assert.equal(params.get("response_type"), "code");
   assert.equal(params.get("code_challenge_method"), "S256");
@@ -64,7 +73,13 @@ async function complete(t, method, enroll = false, overrides = {}, options = {})
     if (endpoint === issuer + "/.well-known/jwks.json")
       return Response.json({ keys: [{ ...jwk, kid: "fixture" }] });
     assert.equal(endpoint, domain + "/oauth2/token");
-    const verifier = new URLSearchParams(init.body).get("code_verifier");
+    const body = new URLSearchParams(init.body);
+    if (options.preview) {
+      assert.equal(body.get("client_id"), client.id);
+      assert.equal(body.has("client_secret"), false);
+      assert.equal(new Headers(init.headers).has("Authorization"), false);
+    }
+    const verifier = body.get("code_verifier");
     assert.equal(
       createHash("sha256").update(verifier).digest("base64url"),
       params.get("code_challenge")
@@ -81,7 +96,7 @@ async function complete(t, method, enroll = false, overrides = {}, options = {})
     })
       .setProtectedHeader({ alg: "RS256", kid: "fixture" })
       .setIssuer(issuer)
-      .setAudience(config.id)
+      .setAudience(client.id)
       .setSubject("fixture-subject")
       .setIssuedAt()
       .setExpirationTime("5m")
@@ -89,7 +104,7 @@ async function complete(t, method, enroll = false, overrides = {}, options = {})
     const access_token = options.signIn
       ? await new SignJWT({
           token_use: "access",
-          client_id: config.id,
+          client_id: client.id,
           sub: "fixture-subject",
           exp: Math.floor(Date.now() / 1000) + 300,
           iss: issuer,
@@ -102,9 +117,9 @@ async function complete(t, method, enroll = false, overrides = {}, options = {})
     return Response.json({ token_type: "Bearer", access_token, id_token });
   });
   // Simulate the callback arriving on a separate function instance.
-  return passkeyFlow({ ...client, enableSession: options.atCallback ?? options.signIn }).finish(
+  return flow({ ...client, enableSession: options.atCallback ?? client.enableSession }).finish(
     "?code=fixture&state=" + params.get("state"),
-    value
+    options.editCookie ? options.editCookie(value) : value
   );
 }
 
@@ -200,4 +215,97 @@ test("logout always returns to the fixed website login", () => {
     client_id: config.id,
     logout_uri: site + "/login",
   });
+});
+
+async function loadPreview(origin = previewSite) {
+  // Next inlines these flags when the function is built.
+  const { TPET_DEPLOY_PREVIEW, TPET_LOGIN_PREVIEW_ORIGIN } = process.env;
+  try {
+    process.env.TPET_DEPLOY_PREVIEW = "true";
+    process.env.TPET_LOGIN_PREVIEW_ORIGIN = origin;
+    return await import("../src/app/login/passkey/flow.ts?preview=" + encodeURIComponent(origin));
+  } finally {
+    if (TPET_DEPLOY_PREVIEW === undefined) delete process.env.TPET_DEPLOY_PREVIEW;
+    else process.env.TPET_DEPLOY_PREVIEW = TPET_DEPLOY_PREVIEW;
+    if (TPET_LOGIN_PREVIEW_ORIGIN === undefined) delete process.env.TPET_LOGIN_PREVIEW_ORIGIN;
+    else process.env.TPET_LOGIN_PREVIEW_ORIGIN = TPET_LOGIN_PREVIEW_ORIGIN;
+  }
+}
+
+test("only the designated preview build and exact hostname use the public client", async () => {
+  const preview = await loadPreview();
+  const client = preview.settings(previewHost);
+  assert.ok(client?.id && client.enableSession);
+  assert.equal("secret" in client, false);
+  assert.equal(preview.site, previewSite);
+  assert.equal(
+    new URL(preview.logoutUrl(client)).searchParams.get("logout_uri"),
+    previewSite + "/login"
+  );
+  assert.equal(preview.settings(new URL(site).host), null);
+  assert.equal(preview.settings(previewHost + ".invalid"), null);
+  assert.equal(preview.settings(previewHost.replace("139", "140")), null);
+  assert.equal((await loadPreview("")).settings(previewHost), null);
+  assert.equal((await loadPreview(previewSite.replace("139", "140"))).settings(previewHost), null);
+});
+
+test("public preview completes PKCE and verifies tokens against the same profile", async t => {
+  const result = await complete(
+    t,
+    "swk",
+    false,
+    {},
+    { preview: await loadPreview(), signIn: true }
+  );
+  assert.equal(result.session.returnTo, "/emailHistory");
+  assert.match(result.session.accessToken, /^ey/);
+});
+
+test("preview enrollment returns to the exact registration URL without signing in", async t => {
+  const result = await complete(t, "pwd", true, {}, { preview: await loadPreview(), signIn: true });
+  assert.equal(result.session, undefined);
+  assert.equal(
+    result.setup.searchParams.get("redirect_uri"),
+    previewSite + "/login/passkey/registered"
+  );
+});
+
+test("a preview enrollment callback cannot be changed into a login", async t => {
+  await assert.rejects(
+    complete(
+      t,
+      "pwd",
+      true,
+      {},
+      {
+        preview: await loadPreview(),
+        signIn: true,
+        editCookie(value) {
+          const payload = JSON.parse(Buffer.from(value, "base64url"));
+          return Buffer.from(JSON.stringify({ ...payload, enroll: false, signIn: true })).toString(
+            "base64url"
+          );
+        },
+      }
+    ),
+    { code: "OAUTH_JWT_CLAIM_COMPARISON_FAILED" }
+  );
+});
+
+test("expired and cancelled preview attempts never exchange a code", async t => {
+  const preview = await loadPreview();
+  const flow = preview.passkeyFlow(preview.settings(previewHost));
+  const { url, value } = await flow.begin(false);
+  const state = url.searchParams.get("state");
+  const exchange = t.mock.method(globalThis, "fetch", () => assert.fail("unexpected exchange"));
+  await assert.rejects(flow.finish("?error=access_denied&state=" + state, value));
+  const old = Math.floor(Date.now() / 1000) - 301;
+  const expired = Buffer.from(
+    JSON.stringify({ ...JSON.parse(Buffer.from(value, "base64url")), iat: old })
+  ).toString("base64url");
+  await assert.rejects(
+    flow.finish("?code=fixture&state=" + state, expired),
+    /Invalid request time/
+  );
+  assert.equal(exchange.mock.callCount(), 0);
 });

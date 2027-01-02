@@ -1,9 +1,13 @@
 import { hkdfSync } from "node:crypto";
-import { createRemoteJWKSet, EncryptJWT, jwtDecrypt, jwtVerify } from "jose";
+import { createRemoteJWKSet, EncryptJWT, jwtDecrypt, jwtVerify, type JWTPayload } from "jose";
 import * as oidc from "openid-client";
 import { z } from "zod";
 
-export const site = "https://tpet-dev.aws-educate.tw";
+const previewSite = "https://deploy-preview-139--tpet-dev-aws-educate.netlify.app";
+const preview =
+  process.env.TPET_DEPLOY_PREVIEW === "true" &&
+  process.env.TPET_LOGIN_PREVIEW_ORIGIN === previewSite;
+export const site = preview ? previewSite : "https://tpet-dev.aws-educate.tw";
 const api = "https://api.tpet.aws-educate.tw/dev";
 const callback = site + "/login/passkey/callback";
 const registered = site + "/login/passkey/registered";
@@ -17,9 +21,21 @@ const schema = z.object({
 });
 
 export function settings(host: string | null) {
+  if (host !== new URL(site).host) return null;
+  if (preview) {
+    // The dev Cognito trigger enforces the service account registry for this public client.
+    return {
+      pool: "us-east-1_0FcZfbagn",
+      host: "tpet-outline-dev-590183954202.auth.us-east-1.amazoncognito.com",
+      id: "34vphdpubip4mmnli2lhflgmuq",
+      enableSession: true,
+    };
+  }
+  if (process.env.TPET_DEPLOY_PREVIEW === "true" || process.env.TPET_DEV_SITE !== "true")
+    return null;
   // This private variable is scoped to Functions on the published dev site.
   const raw = process.env.TPET_DEV_PASSKEY;
-  if (!raw || host !== new URL(site).host || process.env.TPET_DEV_SITE !== "true") return null;
+  if (!raw) return null;
   const endpoint = (
     process.env.BACKEND_API_ENDPOINT || process.env.NEXT_PUBLIC_API_ENDPOINT
   )?.replace(/\/+$/, "");
@@ -36,15 +52,18 @@ export function settings(host: string | null) {
   }
 }
 
-export function logoutUrl(config: z.infer<typeof schema>) {
+type Config = NonNullable<ReturnType<typeof settings>>;
+
+export function logoutUrl(config: Config) {
   const url = new URL("/logout", "https://" + config.host);
   url.searchParams.set("client_id", config.id);
   url.searchParams.set("logout_uri", site + "/login");
   return url.href;
 }
 
-export function passkeyFlow(config: z.infer<typeof schema>) {
-  const { pool, host, id, secret, services } = config;
+export function passkeyFlow(config: Config) {
+  const { pool, host, id } = config;
+  const secret = "secret" in config ? config.secret : undefined;
   const issuer = "https://cognito-idp.us-east-1.amazonaws.com/" + pool;
   const domain = "https://" + host;
   const client = new oidc.Configuration(
@@ -57,20 +76,30 @@ export function passkeyFlow(config: z.infer<typeof schema>) {
     },
     id,
     { client_secret: secret, id_token_signed_response_alg: "RS256" },
-    oidc.ClientSecretBasic(secret)
+    secret ? oidc.ClientSecretBasic(secret) : oidc.None()
   );
   oidc.enableNonRepudiationChecks(client);
   // Stateless requests must work across different Next.js function invocations.
-  const key = new Uint8Array(hkdfSync("sha256", secret, site, "tpet-passkey-dev-v1", 32));
-  async function seal(payload: Record<string, unknown>, ttl: string) {
+  const key = secret && new Uint8Array(hkdfSync("sha256", secret, site, "tpet-passkey-dev-v1", 32));
+  async function encode(payload: JWTPayload) {
+    // The preview stores only transient request details in its HttpOnly __Host- cookie.
+    // Its signed ID token must bind the same request before any session can be created.
+    if (!key) return Buffer.from(JSON.stringify(payload)).toString("base64url");
     return new EncryptJWT(payload)
       .setProtectedHeader({ alg: "dir", enc: "A256GCM" })
       .setAudience(site)
       .setIssuedAt()
-      .setExpirationTime(ttl)
+      .setExpirationTime(payload.result ? "60s" : "5m")
       .encrypt(key);
   }
-  async function read(value: string) {
+  async function read(value: string): Promise<JWTPayload> {
+    if (!key) {
+      const payload = JSON.parse(Buffer.from(value, "base64url").toString("utf8"));
+      const age = Math.floor(Date.now() / 1000) - payload.iat;
+      if (!Number.isSafeInteger(payload.iat) || age < -5 || age >= (payload.result ? 60 : 300))
+        throw new Error("Invalid request time");
+      return payload;
+    }
     const { payload } = await jwtDecrypt(value, key, {
       audience: site,
       keyManagementAlgorithms: ["dir"],
@@ -78,30 +107,41 @@ export function passkeyFlow(config: z.infer<typeof schema>) {
     });
     return payload;
   }
+  function notice(result: string) {
+    return encode({ result, iat: Math.floor(Date.now() / 1000) });
+  }
+  function requestNonce(nonce: string, iat: number, enroll: boolean) {
+    return key ? nonce : `${nonce}.${iat}.${enroll ? "enroll" : "login"}`;
+  }
   async function begin(enroll: boolean, returnTo?: string) {
     const state = oidc.randomState();
     const nonce = oidc.randomNonce();
     const verifier = oidc.randomPKCECodeVerifier();
+    const iat = Math.floor(Date.now() / 1000);
     const url = oidc.buildAuthorizationUrl(client, {
       redirect_uri: callback,
       response_type: "code",
       scope: "openid email",
       prompt: "login",
       state,
-      nonce,
+      nonce: requestNonce(nonce, iat, enroll),
       code_challenge_method: "S256",
       code_challenge: await oidc.calculatePKCECodeChallenge(verifier),
     });
     const signIn = config.enableSession === true && !enroll;
-    return { url, value: await seal({ state, nonce, verifier, enroll, signIn, returnTo }, "5m") };
+    return { url, value: await encode({ state, nonce, verifier, enroll, signIn, returnTo, iat }) };
   }
   async function finish(query: string, value: string) {
     const { state, nonce, verifier, enroll, iat, signIn, returnTo } = await read(value);
     const url = new URL(callback + query);
     if (
       typeof state !== "string" ||
+      !state ||
       typeof nonce !== "string" ||
+      !nonce ||
       typeof verifier !== "string" ||
+      !verifier ||
+      typeof enroll !== "boolean" ||
       !iat
     )
       throw new Error("Invalid login request");
@@ -109,7 +149,7 @@ export function passkeyFlow(config: z.infer<typeof schema>) {
     if (url.searchParams.get("state") !== state) return null;
     const tokens = await oidc.authorizationCodeGrant(client, url, {
       expectedState: state,
-      expectedNonce: nonce,
+      expectedNonce: requestNonce(nonce, iat, enroll),
       pkceCodeVerifier: verifier,
     });
     const claims = tokens.claims();
@@ -121,7 +161,7 @@ export function passkeyFlow(config: z.infer<typeof schema>) {
       claims.email_verified !== true ||
       typeof username !== "string" ||
       !username ||
-      services.includes(username.toLowerCase()) ||
+      ("services" in config && config.services.includes(username.toLowerCase())) ||
       typeof claims.auth_time !== "number" ||
       !Number.isSafeInteger(claims.auth_time) ||
       claims.auth_time < iat - 5 ||
@@ -163,5 +203,5 @@ export function passkeyFlow(config: z.infer<typeof schema>) {
     const passkey = Array.isArray(claims.amr) && claims.amr.some(m => m === "swk" || m === "hwk");
     return { result: passkey ? "passkey" : "other" };
   }
-  return { begin, finish, read, seal };
+  return { begin, finish, read, notice };
 }

@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import { ArrowRight } from "lucide-react";
+import { previewLoginOrigin } from "@/lib/login-preview";
 import { DEFAULT_LOGIN_RETURN, loginReturnPath } from "@/lib/login-return";
 import { emailLoginConfig } from "./email-config";
 import { EmailLogin } from "./email-login";
@@ -8,6 +10,7 @@ import PasswordLogin from "./password-login";
 import styles from "./login.module.css";
 
 export const metadata: Metadata = { title: "Sign in to TPET | AWS Educate" };
+export const dynamic = "force-dynamic";
 
 export default function Page({
   searchParams,
@@ -15,10 +18,9 @@ export default function Page({
   searchParams: { emailLogin?: string; returnTo?: string | string[] };
 }) {
   const returnTo = loginReturnPath(searchParams.returnTo);
-  const emailEnabled = Boolean(emailLoginConfig());
   const emailRequested = searchParams.emailLogin === "1";
 
-  if (process.env.TPET_DEPLOY_PREVIEW === "true") {
+  if (process.env.TPET_DEPLOY_PREVIEW === "true" && !previewLoginOrigin(headers().get("host"))) {
     const url = new URL("https://tpet-dev.aws-educate.tw/login");
     if (emailRequested) url.searchParams.set("emailLogin", "1");
     if (returnTo !== DEFAULT_LOGIN_RETURN) url.searchParams.set("returnTo", returnTo);
@@ -35,6 +37,7 @@ export default function Page({
     );
   }
 
+  const emailEnabled = Boolean(emailLoginConfig());
   return (
     <LoginShell>
       {emailRequested && emailEnabled ? (

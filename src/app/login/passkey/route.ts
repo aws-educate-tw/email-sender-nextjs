@@ -42,7 +42,7 @@ export async function POST(request: NextRequest) {
     return response;
   } catch {
     const response = redirect();
-    response.cookies.set(notice, await flow.seal({ result: "failed" }, "60s"), {
+    response.cookies.set(notice, await flow.notice("failed"), {
       ...cookie,
       maxAge: 60,
     });

@@ -4,7 +4,26 @@ Run `npm run check`, `npm run build` and, with Node 22,
 `node --experimental-strip-types --test tests/*.test.mjs`. The offline
 tests verify the existing code flow and signed responses without AWS credentials.
 
-On Netlify deploy previews, branch deploys and Vercel previews, **Continue to
+### Mobile preview for SCRUM-808
+
+Use [PR #139](https://deploy-preview-139--tpet-dev-aws-educate.netlify.app/login)
+in a full browser. Only this Netlify deploy preview alias on the reviewed
+branch uses the public dev client. It uses authorization code with PKCE,
+an HTTP-only five-minute request cookie, and real dev sessions. Do not give
+it a client secret or the published site's private configuration.
+
+1. On a verified dev account, select **Set up a passkey**, sign in with a
+   password at Cognito and finish setup on the device. Returning from setup
+   alone should leave TPET signed out.
+2. Choose **Continue with TPET** and use the passkey. Confirm the same
+   profile, a protected page and sign-out. Cancel once and check that no
+   session is created. Retest the original username and password form.
+3. To receive a code and magic link, use **Use an email code or magic link**
+   on TPET. The separate native Cognito code requires regional mail setup.
+4. Recheck the deployed commit after changes. Remove the preview build
+   exception and retire the public client before closing the trial.
+
+On all other Netlify deploy previews, branch deploys and Vercel previews, **Continue to
 TPET dev** opens the published dev site. It never creates a preview session.
 Check that no credential form or simulated success is available, that
 `/login/passkey` returns 404 and that password actions reject submissions.

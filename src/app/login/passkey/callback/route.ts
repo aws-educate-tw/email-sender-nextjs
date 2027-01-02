@@ -46,6 +46,6 @@ export async function GET(request: NextRequest) {
   }
   const response = redirect();
   response.cookies.set(attempt, "", { ...cookie, maxAge: 0 });
-  response.cookies.set(notice, await flow.seal({ result }, "60s"), { ...cookie, maxAge: 60 });
+  response.cookies.set(notice, await flow.notice(result), { ...cookie, maxAge: 60 });
   return response;
 }

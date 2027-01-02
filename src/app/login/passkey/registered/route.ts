@@ -9,7 +9,7 @@ export async function GET(request: NextRequest) {
   const config = settings(request.headers.get("host"));
   if (!config) return disabled();
   const response = redirect();
-  const value = await passkeyFlow(config).seal({ result: "registered" }, "60s");
+  const value = await passkeyFlow(config).notice("registered");
   response.cookies.set(notice, value, { ...cookie, maxAge: 60 });
   return response;
 }

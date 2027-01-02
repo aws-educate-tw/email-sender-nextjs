@@ -17,7 +17,8 @@ export default function PasskeyButtons({ returnTo }: { returnTo: string }) {
   const [result, setResult] = useState<keyof typeof messages | null>();
 
   useEffect(() => {
-    if (window.location.origin !== "https://tpet-dev.aws-educate.tw" || requested.current) return;
+    const origin = process.env.TPET_LOGIN_PREVIEW_ORIGIN || "https://tpet-dev.aws-educate.tw";
+    if (window.location.origin !== origin || requested.current) return;
     // Read the single-use result once, including when React replays the effect.
     requested.current = true;
     fetch("/login/passkey", { cache: "no-store" })
@@ -64,7 +65,7 @@ export default function PasskeyButtons({ returnTo }: { returnTo: string }) {
             <span className="flex-1 text-base">
               Continue with TPET
               <span className="mt-0.5 block text-[13px] font-normal text-blue-100">
-                Passkey, email code or password
+                Use a passkey or password
               </span>
             </span>
             <ArrowRight className="hidden min-[380px]:block" size={20} aria-hidden />
