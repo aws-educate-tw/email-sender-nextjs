@@ -31,7 +31,7 @@ export async function requestLoginSource() {
       referrerPolicy: "no-referrer",
       cache: "no-store",
       redirect: "error",
-      signal: AbortSignal.timeout(2500),
+      signal: AbortSignal.timeout(4500),
     });
     if (!response.ok) return;
     const source = (await response.json())?.source;

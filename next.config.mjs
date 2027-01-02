@@ -21,7 +21,11 @@ const nextConfig = {
   env: {
     TPET_DEPLOY_PREVIEW: String(preview),
     TPET_LOGIN_PREVIEW_ORIGIN: loginPreview ? previewOrigin : "",
-    ...(loginPreview && { BACKEND_API_ENDPOINT: devApi, NEXT_PUBLIC_API_ENDPOINT: devApi }),
+    ...(loginPreview && {
+      BACKEND_API_ENDPOINT: devApi,
+      NEXT_PUBLIC_API_ENDPOINT: devApi,
+      NEXT_PUBLIC_RSVP_PAGE_URL: "https://tpet-dev.aws-educate.tw/rsvpPage",
+    }),
     TPET_DEV_SITE: String(
       !preview &&
         process.env.CONTEXT === "production" &&

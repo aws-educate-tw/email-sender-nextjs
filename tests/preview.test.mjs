@@ -60,6 +60,10 @@ for (const [name, overrides, preview, devSite, livePreview = false] of [
       assert.equal(config.env.NEXT_PUBLIC_API_ENDPOINT, config.env.BACKEND_API_ENDPOINT);
     }
 
+    assert.equal(
+      config.env.NEXT_PUBLIC_RSVP_PAGE_URL,
+      livePreview ? "https://tpet-dev.aws-educate.tw/rsvpPage" : undefined
+    );
     Object.assign(process.env, config.env);
     assert.equal(previewLoginOrigin(host), livePreview ? origin : null);
     assert.equal(allowLoginAction(new Headers({ host, origin })), !preview || livePreview);
