@@ -1,8 +1,9 @@
-// Scope this trial to the feature branch's Netlify deploy preview. Those build
+// Scope this trial to Netlify deploy preview #138. Those build
 // variables are not available in the Next.js serverless runtime.
 const trackingTrial =
   process.env.CONTEXT === "deploy-preview" &&
-  process.env.BRANCH === "feature/SCRUM-145-email-open-tracking";
+  process.env.SITE_NAME === "tpet-dev-aws-educate" &&
+  process.env.REVIEW_ID === "138";
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {

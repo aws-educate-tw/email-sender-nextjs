@@ -26,7 +26,7 @@ Set up your `.env.development`, `.env.local`, and `.env.production` files.
 
 The opt-in control is hidden by default. Set `NEXT_PUBLIC_EMAIL_OPEN_TRACKING_ENABLED=true` at build time only after the email service supports tracking and the team has confirmed the recipient notice and retention period. Turning the control off in a later build leaves existing history visible.
 
-Only the Netlify deploy preview for `feature/SCRUM-145-email-open-tracking` enables the trial automatically. It routes login, files, sending and history to the corresponding Preview services. The public API distribution has no Preview path. Production and other branches keep their configured endpoints.
+Only the Netlify deploy preview #138 on `tpet-dev-aws-educate` enables the trial automatically. It routes login, files, sending and history to the corresponding Preview services. The public API distribution has no Preview path. Production and other branches keep their configured endpoints.
 
 For the trial, sign in to Preview and upload a spreadsheet whose `Email` column contains only your own signed-in test address. Use a regular email with no copies. Opting in consents to 90 days of tracking and adds a notice to the message. If the request cannot be confirmed, check Email History before attempting another send.
 
