@@ -1,61 +1,64 @@
-# Dev passkey check
+# Shared TPET sign-in on dev
 
-The existing TPET login page offers this check alongside the password form.
-It verifies a dev Cognito identity and the authentication method. It does
-not set or clear the website session or grant API access. Enrolling a
-passkey is separate from signing in with it.
+Run `npm run check`, `npm run build` and, with Node 22,
+`node --experimental-strip-types --test tests/*.test.mjs`. The offline
+tests verify the existing code flow and signed responses without AWS credentials.
 
-## Check before enabling
+On Netlify deploy previews, branch deploys and Vercel previews, **Continue to
+TPET dev** opens the published dev site. It never creates a preview session.
+Check that no credential form or simulated success is available, that
+`/login/passkey` returns 404 and that password actions reject submissions.
+Allow only the validated return path and the email selector on the outgoing link.
+On the production TPET site only the existing password form should appear.
 
-Run `npm run check` and, on Node 22, `node --experimental-strip-types --test tests/*.test.mjs`.
-These tests use local fixtures. The live site must keep the password form
-and must never start the dev flow.
+## Phase 1 · verify without creating a session
 
-On a Netlify deploy preview, branch deploy or Vercel preview, open `/login`
-on mobile and desktop. Use sample values only. Select **Continue with TPET**
-and try both success and cancellation. You must stay signed out. Then try
-the visible password form and **Preview first-time password change**.
-The email option opens the SCRUM-800 preview in a separate tab without
-passing any form values. Replace this preview link with the local email
-entry when the SCRUM-800 branch is integrated.
-Expect a local preview message. No credentials, email requests or tokens
-should travel over the network or appear in the URL. The passkey endpoint
-should return 404. Check that the server actions reject preview submissions
-and the API client uses dev even with production environment defaults.
+After approval and publication on `dev-new`, confirm that the Netlify production
+context belongs to **https://tpet-dev.aws-educate.tw**, that the server runtime
+is Node 22, and that `NEXT_PUBLIC_API_ENDPOINT` and `BACKEND_API_ENDPOINT`
+both use `https://api.tpet.aws-educate.tw/dev`. Complete the backend log and
+client checks before using real accounts. Follow [the email checklist](email-login.md)
+for SCRUM-800 and restore its origin to the fixed website.
 
-The preview shows the intended order once TPET can establish a session
-through shared sign-in. For now, the published dev site keeps password
-sign-in first. **Test shared sign-in** checks the authentication method
-only. Keep the SCRUM-800 email client and magic link handling separate
-from Cognito managed login.
-
-After review and deployment to the existing dev site, verify the published
-commit on `dev-new`. The Netlify production context here belongs to the
-**dev site** with primary URL `https://tpet-dev.aws-educate.tw`. Confirm the
-build uses the dev API at `https://api.tpet.aws-educate.tw/dev` for
-`NEXT_PUBLIC_API_ENDPOINT` and the same value for `BACKEND_API_ENDPOINT`
-if set. Use Node 22 for the server runtime.
-
-Register the following URLs on the existing dev web check client only:
+Register these callbacks on the existing dev website client only.
 
 - `https://tpet-dev.aws-educate.tw/login/passkey/callback`
 - `https://tpet-dev.aws-educate.tw/login/passkey/registered`
 
-Set `TPET_DEV_PASSKEY` in the published dev site's private Functions scope
-only. It is a JSON object with the dev user pool ID (`pool`), exact managed
-login RP hostname (`host`), client ID (`id`), client secret (`secret`) and
-the complete array of automation usernames (`services`) from the same
-deployment as the Cognito guard. Update the configuration when the registry
-changes. Do not put the value in the repository, build environment, PR
-previews, logs or browser. No AWS credentials are required on Netlify.
+Scope `TPET_DEV_PASSKEY` to the published dev site's private Functions runtime.
+Use a JSON object with the dev pool ID (`pool`), exact managed login hostname
+(`host`), app client ID (`id`), client secret (`secret`) and complete array
+of automation usernames (`services`) matching the Cognito guard. Omit
+`enableSession` or set it to false. Never expose the configuration to build
+logs, source control, browsers, preview deployments or production.
 
-After publishing, verify the existing password flow first. Use an eligible
-dev identity to set up a passkey, then sign in again and check for
-**Passkey verified by Cognito**. Password or TOTP authentication alone
-must never produce that message. Test cancellation and password fallback.
-Verify session cookies and protected access are unchanged. Do not record
-callback URLs with query strings, personal identifiers or credentials.
+Check password sign-in, first login, reset and cancellation. Use **Set up a
+passkey** on an eligible dev account. Repeat **Test shared sign-in** in a
+fresh browser on a phone and a computer. Require an explicit passkey result
+for the passkey test. Password and MFA alone must never report that result.
+Ensure the check does not change the website session or grant access to data.
 
-To disable, remove the private variable, publish the dev site again, check
-that the original login form still works and remove only the two website
-callbacks. Keep existing clients, enrolled keys and all other sign-in paths.
+## Phase 2 · sign in
+
+Only after Phase 1 passes and the rollout is approved, deploy the dev client
+and authorizer in the backend runbook. Check the fixed logout URL
+`https://tpet-dev.aws-educate.tw/login`. Set `enableSession` to true in the
+same private configuration. Do not use the Outline client on the website.
+
+1. Open a protected page and select **Continue with TPET**. Verify a passkey,
+   a native email code and a password in separate runs. Confirm a matching TPET
+   profile and the original destination. Check a protected read with the same
+   account, including permissions. The browser receives only HTTP-only session
+   cookies, limited to the access token lifetime.
+2. Check that aborting, failing verification or lacking a matching profile
+   leaves existing sessions unchanged. Registration alone must never sign in.
+3. Shared sign-out clears local cookies and returns through Cognito to the
+   dev login. It does not terminate another tool's established session. Verify
+   that direct password and email sign-outs remain local.
+4. Repeat the original password, first-login and reset checks and the
+   [email code and magic link tests](email-login.md). Record outcomes only.
+   Keep identities, tokens, links, callback query strings and codes out of evidence.
+
+To roll back, turn off session creation first, then disable the website client
+in the authorizer before restoring any lab callbacks. Remove the private
+configuration to hide the shared entry. Keep the password and email clients.

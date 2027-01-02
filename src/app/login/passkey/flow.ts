@@ -1,5 +1,5 @@
 import { hkdfSync } from "node:crypto";
-import { EncryptJWT, jwtDecrypt } from "jose";
+import { createRemoteJWKSet, EncryptJWT, jwtDecrypt, jwtVerify } from "jose";
 import * as oidc from "openid-client";
 import { z } from "zod";
 
@@ -13,6 +13,7 @@ const schema = z.object({
   id: z.string().min(1),
   secret: z.string().min(1),
   services: z.array(z.string().trim().min(1).toLowerCase()).min(1),
+  enableSession: z.boolean().optional(),
 });
 
 export function settings(host: string | null) {
@@ -33,6 +34,13 @@ export function settings(host: string | null) {
   } catch {
     return null;
   }
+}
+
+export function logoutUrl(config: z.infer<typeof schema>) {
+  const url = new URL("/logout", "https://" + config.host);
+  url.searchParams.set("client_id", config.id);
+  url.searchParams.set("logout_uri", site + "/login");
+  return url.href;
 }
 
 export function passkeyFlow(config: z.infer<typeof schema>) {
@@ -70,7 +78,7 @@ export function passkeyFlow(config: z.infer<typeof schema>) {
     });
     return payload;
   }
-  async function begin(enroll: boolean) {
+  async function begin(enroll: boolean, returnTo?: string) {
     const state = oidc.randomState();
     const nonce = oidc.randomNonce();
     const verifier = oidc.randomPKCECodeVerifier();
@@ -84,10 +92,11 @@ export function passkeyFlow(config: z.infer<typeof schema>) {
       code_challenge_method: "S256",
       code_challenge: await oidc.calculatePKCECodeChallenge(verifier),
     });
-    return { url, value: await seal({ state, nonce, verifier, enroll }, "5m") };
+    const signIn = config.enableSession === true && !enroll;
+    return { url, value: await seal({ state, nonce, verifier, enroll, signIn, returnTo }, "5m") };
   }
   async function finish(query: string, value: string) {
-    const { state, nonce, verifier, enroll, iat } = await read(value);
+    const { state, nonce, verifier, enroll, iat, signIn, returnTo } = await read(value);
     const url = new URL(callback + query);
     if (
       typeof state !== "string" ||
@@ -124,6 +133,32 @@ export function passkeyFlow(config: z.infer<typeof schema>) {
       setup.searchParams.set("client_id", id);
       setup.searchParams.set("redirect_uri", registered);
       return { setup };
+    }
+    if (signIn === true && config.enableSession === true) {
+      // Cognito signs access and ID tokens separately. Only the access token goes to TPET.
+      const keys = createRemoteJWKSet(new URL(issuer + "/.well-known/jwks.json"));
+      const { payload } = await jwtVerify(tokens.access_token, keys, {
+        algorithms: ["RS256"],
+        issuer,
+        subject: claims.sub,
+        requiredClaims: ["exp"],
+      });
+      if (payload.token_use !== "access" || payload.client_id !== id || !payload.exp) {
+        throw new Error("Invalid TPET access token");
+      }
+      // Never associate a shared login by email or by a previous browser session.
+      const profile = await fetch(api + "/auth/users/me", {
+        headers: { Authorization: "Bearer " + tokens.access_token },
+        cache: "no-store",
+        redirect: "error",
+        signal: AbortSignal.timeout(8000),
+      });
+      if (!profile.ok || (await profile.json())?.user_id !== claims.sub) {
+        throw new Error("Missing TPET profile");
+      }
+      return {
+        session: { accessToken: tokens.access_token, expiresAt: payload.exp * 1000, returnTo },
+      };
     }
     const passkey = Array.isArray(claims.amr) && claims.amr.some(m => m === "swk" || m === "hwk");
     return { result: passkey ? "passkey" : "other" };

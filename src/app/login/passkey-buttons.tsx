@@ -1,17 +1,18 @@
 "use client";
 
-import { Fingerprint } from "lucide-react";
+import { ArrowRight, Fingerprint } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import styles from "./login.module.css";
 
 const messages = {
-  registered: "Back from setup. Choose Test shared sign-in to verify your passkey.",
+  registered: "Back from setup. Sign in again to verify your passkey.",
   passkey: "Passkey verified by Cognito.",
   other: "Cognito verified your account but did not confirm a passkey.",
-  failed: "Passkey verification was cancelled or expired. Please try again.",
+  failed: "Shared sign-in could not be completed. Try again or use your password.",
 };
 
-export default function PasskeyButtons() {
+export default function PasskeyButtons({ returnTo }: { returnTo: string }) {
+  const [signIn, setSignIn] = useState(false);
   const requested = useRef(false);
   const [result, setResult] = useState<keyof typeof messages | null>();
 
@@ -23,6 +24,7 @@ export default function PasskeyButtons() {
       .then(response => (response.status === 200 ? response.json() : null))
       .then(data => {
         if (data?.enabled === true) {
+          setSignIn(data.signIn === true);
           setResult(Object.hasOwn(messages, data.result) ? data.result : null);
         }
       })
@@ -37,8 +39,9 @@ export default function PasskeyButtons() {
     <form
       method="post"
       action="/login/passkey"
-      className="mt-6 border-t border-slate-200 pt-5 text-center text-sm"
+      className="mb-5 border-b border-slate-200 pb-3 text-center text-sm"
     >
+      <input type="hidden" name="returnTo" value={returnTo} />
       {result && (
         <p
           role="status"
@@ -49,15 +52,34 @@ export default function PasskeyButtons() {
           {messages[result]}
         </p>
       )}
-      <button type="submit" name="intent" value="login" className={styles.secondary}>
-        <Fingerprint size={18} aria-hidden="true" />
-        Test shared sign-in
+      <button
+        type="submit"
+        name="intent"
+        value="login"
+        className={signIn ? styles.shared : styles.secondary}
+      >
+        <Fingerprint size={signIn ? 30 : 18} aria-hidden />
+        {signIn ? (
+          <>
+            <span className="flex-1 text-base">
+              Continue with TPET
+              <span className="mt-0.5 block text-[13px] font-normal text-blue-100">
+                Passkey, email code or password
+              </span>
+            </span>
+            <ArrowRight className="hidden min-[380px]:block" size={20} aria-hidden />
+          </>
+        ) : (
+          "Test shared sign-in"
+        )}
       </button>
       <button type="submit" name="intent" value="enroll" className={styles.link}>
         Set up a passkey
       </button>
       <p className="text-xs text-gray-600">
-        This dev test verifies your passkey without signing you in to TPET.
+        {signIn
+          ? "Signing out of TPET also ends this browser’s shared sign-in."
+          : "This dev check verifies your passkey without signing you in to TPET."}
       </p>
     </form>
   );

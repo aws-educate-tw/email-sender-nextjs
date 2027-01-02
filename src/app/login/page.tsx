@@ -1,35 +1,47 @@
 import type { Metadata } from "next";
-import Link from "next/link";
-import { MapPin } from "lucide-react";
+import { ArrowRight } from "lucide-react";
+import { DEFAULT_LOGIN_RETURN, loginReturnPath } from "@/lib/login-return";
+import { emailLoginConfig } from "./email-config";
+import { EmailLogin } from "./email-login";
+import LoginShell from "./login-shell";
 import PasswordLogin from "./password-login";
 import styles from "./login.module.css";
 
 export const metadata: Metadata = { title: "Sign in to TPET | AWS Educate" };
 
-export default function Page() {
+export default function Page({
+  searchParams,
+}: {
+  searchParams: { emailLogin?: string; returnTo?: string | string[] };
+}) {
+  const returnTo = loginReturnPath(searchParams.returnTo);
+  const emailEnabled = Boolean(emailLoginConfig());
+  const emailRequested = searchParams.emailLogin === "1";
+
+  if (process.env.TPET_DEPLOY_PREVIEW === "true") {
+    const url = new URL("https://tpet-dev.aws-educate.tw/login");
+    if (emailRequested) url.searchParams.set("emailLogin", "1");
+    if (returnTo !== DEFAULT_LOGIN_RETURN) url.searchParams.set("returnTo", returnTo);
+    return (
+      <LoginShell>
+        <h1>Welcome back</h1>
+        <p className="mb-6 mt-2 text-slate-600">
+          Sign in on the TPET dev site. Your session will stay there.
+        </p>
+        <a href={url.href} className={styles.primary} referrerPolicy="no-referrer">
+          Continue to TPET dev <ArrowRight size={19} aria-hidden />
+        </a>
+      </LoginShell>
+    );
+  }
+
   return (
-    <main className={styles.page}>
-      <div className={styles.scene}>
-        <Link href="/" className="inline-flex items-center gap-3" aria-label="TPET home">
-          <svg viewBox="0 0 40 40" width="36" height="36" aria-hidden="true">
-            <path fill="#ffbd63" d="M1 16 39 3 26 37l-10-11-7 6 1-10z" />
-            <path fill="#fd8045" d="m9 32 1-10L39 3 16 26z" />
-            <path fill="#fff1d8" d="M1 16 39 3 10 22z" />
-          </svg>
-          <span className="text-3xl font-bold tracking-tight">TPET</span>
-          <span className="hidden border-l border-white/40 pl-3 text-sm font-medium sm:block">
-            AWS Educate
-          </span>
-        </Link>
-        <span className="hidden items-center gap-2 text-sm text-white/80 lg:flex">
-          <MapPin size={15} aria-hidden /> Taipei, Taiwan
-        </span>
-      </div>
-      <section aria-label="TPET sign-in" className={styles.panel}>
-        <div className="w-full max-w-[400px]">
-          <PasswordLogin />
-        </div>
-      </section>
-    </main>
+    <LoginShell>
+      {emailRequested && emailEnabled ? (
+        <EmailLogin returnTo={returnTo} />
+      ) : (
+        <PasswordLogin emailEnabled={emailEnabled} returnTo={returnTo} />
+      )}
+    </LoginShell>
   );
 }

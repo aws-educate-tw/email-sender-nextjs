@@ -6,10 +6,8 @@ import { ArrowRight, Eye, EyeOff, Mail } from "lucide-react";
 import { submitLogin, submitChangePassword } from "@/lib/actions";
 import { showSessionExpiredNotice } from "@/lib/authenticated-fetch";
 import PasskeyButtons from "./passkey-buttons";
-import LoginPreview from "./login-preview";
+import { DEFAULT_LOGIN_RETURN } from "@/lib/login-return";
 import styles from "./login.module.css";
-
-const preview = process.env.TPET_DEPLOY_PREVIEW === "true";
 
 function PasswordField({ id, label, busy }: { id: string; label: string; busy: boolean }) {
   const [visible, setVisible] = useState(false);
@@ -24,7 +22,7 @@ function PasswordField({ id, label, busy }: { id: string; label: string; busy: b
           id={id}
           type={visible ? "text" : "password"}
           required
-          autoComplete={preview ? "off" : id === "password" ? "current-password" : "new-password"}
+          autoComplete={id === "password" ? "current-password" : "new-password"}
           placeholder={id === "password" ? "Enter your password" : label}
         />
         <button
@@ -40,17 +38,25 @@ function PasswordField({ id, label, busy }: { id: string; label: string; busy: b
   );
 }
 
-export default function PasswordLogin() {
+export default function PasswordLogin({
+  emailEnabled,
+  returnTo,
+}: {
+  emailEnabled: boolean;
+  returnTo: string;
+}) {
+  const emailUrl =
+    returnTo === DEFAULT_LOGIN_RETURN
+      ? "/login?emailLogin=1"
+      : "/login?emailLogin=1&returnTo=" + encodeURIComponent(returnTo);
   const router = useRouter();
   const [session, setSession] = useState<string | null>(null);
   const [verificationRequired, setVerificationRequired] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [sample, setSample] = useState<"start" | "first" | "done">("start");
-  const changing = !!session || verificationRequired || (preview && sample === "first");
+  const changing = !!session || verificationRequired;
 
   useEffect(() => {
-    if (preview) return;
     window.localStorage.removeItem("access_token");
     window.localStorage.removeItem("token_expiry_time");
     showSessionExpiredNotice();
@@ -68,11 +74,7 @@ export default function PasswordLogin() {
       setError("Passwords do not match.");
       return;
     }
-    if (preview) {
-      form.reset();
-      setSample("done");
-      return;
-    }
+
     setBusy(true);
     let navigating = false;
     try {
@@ -97,7 +99,7 @@ export default function PasswordLogin() {
       }
       const response = await submitLogin(JSON.stringify({ account, password: value("password") }));
       if ("success" in response && response.success) {
-        router.push("/emailService");
+        router.push(returnTo);
         router.refresh();
         navigating = true;
       } else if (response.message === "Password reset required for the user") {
@@ -122,23 +124,18 @@ export default function PasswordLogin() {
       <header className="mb-6">
         <h1>{changing ? "Set a new password" : "Welcome back"}</h1>
         <p className="mt-2 text-slate-600">
-          {preview
-            ? "Preview only · Use sample data."
-            : changing
-              ? "Update your password to continue."
-              : "Sign in to your TPET workspace."}
+          {changing ? "Update your password to continue." : "Sign in to your TPET workspace."}
         </p>
       </header>
-      {preview && !changing && <LoginPreview />}
-      <form key={sample} method="post" onSubmit={submit}>
+      {!changing && !busy && <PasskeyButtons returnTo={returnTo} />}
+      <form method="post" onSubmit={submit}>
         <fieldset className="space-y-5" disabled={busy}>
           <div>
             <label htmlFor="account">Username</label>
             <input
               id="account"
               type="text"
-              autoComplete={preview ? "off" : "username"}
-              defaultValue={preview && changing ? "example" : undefined}
+              autoComplete="username"
               autoCapitalize="none"
               placeholder="Enter your username"
               readOnly={changing}
@@ -169,45 +166,19 @@ export default function PasswordLogin() {
               {error}
             </p>
           )}
-          {preview && sample === "done" && (
-            <p role="status" className="text-sm text-slate-600">
-              Preview complete. Nothing was sent.
-            </p>
-          )}
-          <button
-            type="submit"
-            className={preview && !changing ? styles.secondary : styles.primary}
-          >
+          <button type="submit" className={styles.primary}>
             {busy ? "Please wait…" : changing ? "Change password" : "Sign in"}
             {!busy && <ArrowRight size={18} aria-hidden />}
           </button>
         </fieldset>
       </form>
-      {preview && (
-        <div className="mt-3 flex flex-col items-center">
-          {!changing && (
-            <a
-              className={styles.link}
-              href="https://deploy-preview-136--tpet-dev-aws-educate.netlify.app/login?emailLogin=1"
-              target="_blank"
-              rel="noreferrer"
-            >
-              <Mail size={17} aria-hidden /> Preview email code &amp; magic link
-            </a>
-          )}
-          <button
-            type="button"
-            className="min-h-11 text-sm text-slate-600 underline underline-offset-4"
-            onClick={() => {
-              setError("");
-              setSample(changing ? "start" : "first");
-            }}
-          >
-            {changing ? "Back to sign-in" : "Preview first-time password change"}
-          </button>
+      {emailEnabled && !changing && !busy && (
+        <div className="mt-3 text-center">
+          <a className={styles.link} href={emailUrl}>
+            <Mail size={17} aria-hidden /> Use an email code or magic link
+          </a>
         </div>
       )}
-      {!preview && !changing && !busy && <PasskeyButtons />}
     </>
   );
 }

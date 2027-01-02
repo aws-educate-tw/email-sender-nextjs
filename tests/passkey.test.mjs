@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createHash, generateKeyPairSync } from "node:crypto";
 import { test } from "node:test";
 import { exportJWK, SignJWT } from "jose";
-import { passkeyFlow, settings } from "../src/app/login/passkey/flow.ts";
+import { logoutUrl, passkeyFlow, settings } from "../src/app/login/passkey/flow.ts";
 
 const site = "https://tpet-dev.aws-educate.tw";
 const config = {
@@ -39,8 +39,9 @@ const domain = "https://" + config.host;
 const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
 const jwk = await exportJWK(publicKey);
 
-async function complete(t, method, enroll = false, overrides = {}) {
-  const { url, value } = await passkeyFlow(config).begin(enroll);
+async function complete(t, method, enroll = false, overrides = {}, options = {}) {
+  const client = { ...config, enableSession: options.signIn };
+  const { url, value } = await passkeyFlow(client).begin(enroll, "/emailHistory");
   const params = url.searchParams;
   assert.equal(url.origin + url.pathname, domain + "/oauth2/authorize");
   assert.equal(params.get("redirect_uri"), site + "/login/passkey/callback");
@@ -50,6 +51,16 @@ async function complete(t, method, enroll = false, overrides = {}) {
   assert.ok(params.get("state") && params.get("nonce"));
 
   t.mock.method(globalThis, "fetch", async (endpoint, init) => {
+    if (endpoint === "https://api.tpet.aws-educate.tw/dev/auth/users/me") {
+      assert.ok(options.signIn && !enroll);
+      assert.match(init.headers.Authorization, /^Bearer ey/);
+      assert.equal(init.redirect, "error");
+      assert.equal(init.cache, "no-store");
+      return Response.json(
+        { user_id: options.user ?? "fixture-subject" },
+        { status: options.status ?? 200 }
+      );
+    }
     if (endpoint === issuer + "/.well-known/jwks.json")
       return Response.json({ keys: [{ ...jwk, kid: "fixture" }] });
     assert.equal(endpoint, domain + "/oauth2/token");
@@ -75,10 +86,26 @@ async function complete(t, method, enroll = false, overrides = {}) {
       .setIssuedAt()
       .setExpirationTime("5m")
       .sign(privateKey);
-    return Response.json({ token_type: "Bearer", access_token: "fixture", id_token });
+    const access_token = options.signIn
+      ? await new SignJWT({
+          token_use: "access",
+          client_id: config.id,
+          sub: "fixture-subject",
+          exp: Math.floor(Date.now() / 1000) + 300,
+          iss: issuer,
+          ...options.access,
+        })
+          .setProtectedHeader({ alg: "RS256", kid: "fixture" })
+          .setIssuedAt()
+          .sign(privateKey)
+      : "fixture";
+    return Response.json({ token_type: "Bearer", access_token, id_token });
   });
   // Simulate the callback arriving on a separate function instance.
-  return passkeyFlow(config).finish("?code=fixture&state=" + params.get("state"), value);
+  return passkeyFlow({ ...client, enableSession: options.atCallback ?? options.signIn }).finish(
+    "?code=fixture&state=" + params.get("state"),
+    value
+  );
 }
 
 test("a callback from another tab does not exchange a code or complete the current attempt", async t => {
@@ -120,3 +147,57 @@ for (const [method, result] of [
     assert.deepEqual(await complete(t, method), { result });
   });
 }
+
+for (const method of ["swk", "pwd", "otp"]) {
+  test(
+    "shared " + method + " sign-in verifies the access token and returns the matching TPET session",
+    async t => {
+      const { session } = await complete(t, method, false, {}, { signIn: true });
+      assert.equal(session.returnTo, "/emailHistory");
+      assert.match(session.accessToken, /^ey/);
+      assert.ok(session.expiresAt > Date.now() && session.expiresAt <= Date.now() + 300000);
+    }
+  );
+}
+
+for (const [reason, options] of [
+  ["invalid token use", { access: { token_use: "id" } }],
+  ["different client", { access: { client_id: "outline-fixture" } }],
+  ["different issuer", { access: { iss: "https://other.example.invalid" } }],
+  ["different subject", { access: { sub: "other-subject" } }],
+  ["expired access token", { access: { exp: 1 } }],
+  ["missing profile", { status: 404 }],
+  ["different TPET account", { user: "other-user" }],
+]) {
+  test("no session for " + reason, async t => {
+    await assert.rejects(complete(t, "swk", false, {}, { signIn: true, ...options }), error => {
+      assert.match(error.message, /(?:Invalid TPET|Missing TPET|claim|expir)/i);
+      return true;
+    });
+  });
+}
+
+test("enrollment cannot create a session even when sign-in is enabled", async t => {
+  const result = await complete(t, "pwd", true, {}, { signIn: true });
+  assert.ok(result.setup);
+  assert.equal(result.session, undefined);
+});
+
+for (const signIn of [false, true]) {
+  test(
+    "changing the session flag during a login keeps it verification-only: " + signIn,
+    async t => {
+      const result = await complete(t, "swk", false, {}, { signIn, atCallback: !signIn });
+      assert.deepEqual(result, { result: "passkey" });
+    }
+  );
+}
+
+test("logout always returns to the fixed website login", () => {
+  const url = new URL(logoutUrl(config));
+  assert.equal(url.origin + url.pathname, domain + "/logout");
+  assert.deepEqual(Object.fromEntries(url.searchParams), {
+    client_id: config.id,
+    logout_uri: site + "/login",
+  });
+});
