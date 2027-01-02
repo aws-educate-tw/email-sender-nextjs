@@ -4,7 +4,7 @@ import styles from "./login.module.css";
 
 // Show the future handoff without opening Cognito or simulating its credential prompts.
 export default function LoginPreview() {
-  const [step, setStep] = useState<"start" | "handoff" | "cancelled">("start");
+  const [step, setStep] = useState<"start" | "handoff" | "cancelled" | "success">("start");
 
   return (
     <>
@@ -20,11 +20,23 @@ export default function LoginPreview() {
       </button>
       {step === "handoff" && (
         <div className="mt-3 rounded-xl bg-slate-50 px-4 pt-3 text-sm">
-          <p role="status">This opens the same sign-in page as Outline. The preview stops here.</p>
+          <p role="status">TPET and Outline share a sign-in page. Try a sample outcome.</p>
+          <button
+            type="button"
+            className={`${styles.secondary} mt-3`}
+            onClick={() => setStep("success")}
+          >
+            Preview success
+          </button>
           <button type="button" className={styles.link} onClick={() => setStep("cancelled")}>
             Cancel shared sign-in
           </button>
         </div>
+      )}
+      {step === "success" && (
+        <p role="status" className="mt-3 text-sm text-emerald-800">
+          Preview complete. In this example, verification succeeded. You are still signed out.
+        </p>
       )}
       {step === "cancelled" && (
         <p role="status" className="mt-3 text-sm text-amber-900">

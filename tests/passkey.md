@@ -12,8 +12,9 @@ These tests use local fixtures. The live site must keep the password form
 and must never start the dev flow.
 
 On a Netlify deploy preview, branch deploy or Vercel preview, open `/login`
-on mobile and desktop. Use sample values only. Cancel **Continue with TPET**,
-then try the visible password form and **Preview first-time password change**.
+on mobile and desktop. Use sample values only. Select **Continue with TPET**
+and try both success and cancellation. You must stay signed out. Then try
+the visible password form and **Preview first-time password change**.
 The email option opens the SCRUM-800 preview in a separate tab without
 passing any form values. Replace this preview link with the local email
 entry when the SCRUM-800 branch is integrated.
