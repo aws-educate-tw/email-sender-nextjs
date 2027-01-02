@@ -1,6 +1,8 @@
 import React, { useState } from "react";
 import { Send, X, Check, Paperclip, User, FileText, Table, Download } from "lucide-react";
+import Link from "next/link";
 import { submitForm } from "@/lib/actions";
+import { openTrackingRestriction, unconfirmedSubmission } from "@/lib/email-submission";
 import Modal from "@/app/ui/emailService/modal";
 import SpreadsheetPreview from "@/app/ui/emailService/spreadsheet-preview";
 import TemplatePreview from "@/app/ui/emailService/template-preview";
@@ -12,19 +14,22 @@ interface ReviewProps {
 }
 
 export default function EmailServiceReview({ emailData, onSubmit }: ReviewProps) {
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [isSuccess, setIsSuccess] = useState(false);
+  const [stage, setStage] = useState<"ready" | "submitting" | "success" | "unconfirmed">("ready");
+  const isSubmitting = stage === "submitting";
+  const isSuccess = stage === "success";
   const [error, setError] = useState<string | null>(null);
   const [showTemplateModal, setShowTemplateModal] = useState(false);
   const [showSpreadsheetModal, setShowSpreadsheetModal] = useState(false);
   const [trackOpens, setTrackOpens] = useState(false);
   const trackingAvailable = process.env.NEXT_PUBLIC_EMAIL_OPEN_TRACKING_ENABLED === "true";
-  const hasCopies = emailData.cc.length > 0 || emailData.bcc.length > 0;
+  const trackingPreview = process.env.NEXT_PUBLIC_EMAIL_OPEN_TRACKING_PREVIEW === "true";
+  const restriction = openTrackingRestriction(emailData);
+  const canTrack = trackingAvailable && !restriction;
 
   const handleSend = async () => {
+    if (stage !== "ready") return;
     setError(null);
-    setIsSubmitting(true);
-    setIsSuccess(false);
+    setStage("submitting");
 
     const formData: any = {
       subject: emailData.subject,
@@ -39,7 +44,7 @@ export default function EmailServiceReview({ emailData, onSubmit }: ReviewProps)
     if (emailData.replyTo?.trim()) formData.reply_to = emailData.replyTo.trim();
     if (emailData.cc?.length) formData.cc = emailData.cc;
     if (emailData.bcc?.length) formData.bcc = emailData.bcc;
-    if (trackingAvailable && !hasCopies && trackOpens) formData.track_opens = true;
+    if (canTrack && trackOpens) formData.track_opens = true;
     if (emailData.attachments?.length)
       formData.attachment_file_ids = emailData.attachments.map(f => f.file_id);
     if (
@@ -58,15 +63,16 @@ export default function EmailServiceReview({ emailData, onSubmit }: ReviewProps)
       const res = await submitForm(JSON.stringify(formData));
 
       if (res.status === "SUCCESS") {
-        setIsSuccess(true);
+        setStage("success");
         setTimeout(() => onSubmit(), 3000);
+      } else if (res.status === "error") {
+        setError(res.message || "The request was rejected.");
+        setStage("ready");
       } else {
-        setError(res.message || "Error sending email");
+        setStage("unconfirmed");
       }
     } catch {
-      setError("Could not confirm this submission. Check Email History before trying again.");
-    } finally {
-      setIsSubmitting(false);
+      setStage("unconfirmed");
     }
   };
 
@@ -291,9 +297,9 @@ export default function EmailServiceReview({ emailData, onSubmit }: ReviewProps)
               type="checkbox"
               id="track-opens"
               aria-describedby="track-opens-help"
-              checked={!hasCopies && trackOpens}
+              checked={canTrack && trackOpens}
               onChange={event => setTrackOpens(event.target.checked)}
-              disabled={hasCopies || isSubmitting || isSuccess}
+              disabled={!canTrack || stage !== "ready"}
               className="mt-1 h-4 w-4 shrink-0 rounded border-gray-300 text-sky-950 focus:ring-sky-800"
             />
             <div>
@@ -301,14 +307,31 @@ export default function EmailServiceReview({ emailData, onSubmit }: ReviewProps)
                 Track opens for this send
               </label>
               <p id="track-opens-help" className="mt-1 text-sm text-gray-600">
-                {hasCopies
-                  ? "Tracking is unavailable with CC or BCC because copies share the same image."
-                  : "Add a small tracking image to each email. Email History shows when it first loads. Mail apps can preload or block images, so this cannot confirm that someone read the email."}
+                {restriction ?? (
+                  <>
+                    {trackingPreview && (
+                      <strong className="mb-1 block text-sky-950">
+                        Preview test only. My spreadsheet must contain only the email address I
+                        signed in with. By checking this box, I consent to open tracking and 90 days
+                        of data retention. A tracking notice will be added to the email
+                        automatically.
+                      </strong>
+                    )}
+                    Add a small tracking image to each email. Email History shows when it first
+                    loads. Mail apps can preload or block images, so this cannot confirm that
+                    someone read the email.
+                  </>
+                )}
               </p>
             </div>
           </div>
         )}
 
+        {stage === "unconfirmed" && (
+          <p role="alert" className="rounded-lg bg-amber-50 p-4 text-amber-900">
+            {unconfirmedSubmission.message}
+          </p>
+        )}
         {error && (
           <p role="alert" className="text-sm text-red-700">
             {error}
@@ -342,27 +365,36 @@ export default function EmailServiceReview({ emailData, onSubmit }: ReviewProps)
 
       {/* Actions */}
       <div className="flex justify-center md:justify-end gap-3 flex-wrap">
-        <button
-          className={`px-4 py-3 text-base rounded-lg text-white font-medium flex items-center ${isSuccess ? "bg-green-600 hover:bg-green-700" : "bg-sky-950 hover:bg-sky-900"} ${isSubmitting ? "opacity-80" : ""}`}
-          onClick={handleSend}
-          disabled={isSubmitting || isSuccess}
-        >
-          {isSubmitting ? (
-            <>
-              <span className="loader mr-2" /> Sending...
-            </>
-          ) : isSuccess ? (
-            <>
-              <Check className="w-5 h-5" />
-              Sent
-            </>
-          ) : (
-            <div className="flex items-center gap-2">
-              <Send className="w-5 h-5" />
-              Send
-            </div>
-          )}
-        </button>
+        {stage === "unconfirmed" ? (
+          <Link
+            href="/emailHistory"
+            className="rounded-lg bg-sky-950 px-4 py-3 font-medium text-white hover:bg-sky-900"
+          >
+            Check Email History
+          </Link>
+        ) : (
+          <button
+            className={`px-4 py-3 text-base rounded-lg text-white font-medium flex items-center ${isSuccess ? "bg-green-600 hover:bg-green-700" : "bg-sky-950 hover:bg-sky-900"} ${isSubmitting ? "opacity-80" : ""}`}
+            onClick={handleSend}
+            disabled={isSubmitting || isSuccess}
+          >
+            {isSubmitting ? (
+              <>
+                <span className="loader mr-2" /> Sending...
+              </>
+            ) : isSuccess ? (
+              <>
+                <Check className="w-5 h-5" />
+                Sent
+              </>
+            ) : (
+              <div className="flex items-center gap-2">
+                <Send className="w-5 h-5" />
+                Send
+              </div>
+            )}
+          </button>
+        )}
       </div>
     </>
   );

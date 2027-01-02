@@ -1,6 +1,7 @@
 import "server-only";
 
 import { cookies } from "next/headers";
+import { previewRoute } from "./preview-route";
 import {
   ACCESS_TOKEN_COOKIE,
   TOKEN_EXPIRY_COOKIE,
@@ -25,6 +26,12 @@ function resolveWithinBase(pathname: string, baseUrl: URL): URL {
 }
 
 export function getBackendApiUrl(pathname: string): URL {
+  const normalizedPath = pathname.replace(/^\/+/, "");
+  if (process.env.TPET_TRACKING_TRIAL === "true") {
+    const { path, base } = previewRoute(normalizedPath);
+    return resolveWithinBase(path, base);
+  }
+
   const endpoint = (
     process.env.BACKEND_API_ENDPOINT || process.env.NEXT_PUBLIC_API_ENDPOINT
   )?.trim();
@@ -33,7 +40,6 @@ export function getBackendApiUrl(pathname: string): URL {
     throw new Error("Missing BACKEND_API_ENDPOINT configuration");
   }
 
-  const normalizedPath = pathname.replace(/^\/+/, "");
   const endpointUrl = new URL(endpoint);
 
   if (normalizedPath === "rsvp" || normalizedPath.startsWith("rsvp/")) {
