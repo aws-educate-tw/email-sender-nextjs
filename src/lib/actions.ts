@@ -144,10 +144,13 @@ export async function submitLogin(data: string, source?: string) {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        ...loginSourceHeaders(headers(), source),
       },
       ...(process.env.TPET_LOGIN_PREVIEW_ORIGIN && { redirect: "error" as const }),
-      body: JSON.stringify(validation.data),
+      // The password route traverses CloudFront before reaching the dev gateway.
+      body: JSON.stringify({
+        ...validation.data,
+        login_source: loginSourceHeaders(headers(), source)["X-TPET-Source"],
+      }),
     });
 
     const retry = loginRetryMessage(response);
