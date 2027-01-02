@@ -2,9 +2,10 @@
 
 import { Fingerprint } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import styles from "./login.module.css";
 
 const messages = {
-  registered: "Back from setup. Select Try passkey to verify it.",
+  registered: "Back from setup. Choose Test shared sign-in to verify your passkey.",
   passkey: "Passkey verified by Cognito.",
   other: "Cognito verified your account but did not confirm a passkey.",
   failed: "Passkey verification was cancelled or expired. Please try again.",
@@ -36,7 +37,7 @@ export default function PasskeyButtons() {
     <form
       method="post"
       action="/login/passkey"
-      className="w-full max-w-80 border-t border-gray-200 pt-5 text-center text-sm"
+      className="mt-6 border-t border-slate-200 pt-5 text-center text-sm"
     >
       {result && (
         <p
@@ -48,21 +49,11 @@ export default function PasskeyButtons() {
           {messages[result]}
         </p>
       )}
-      <button
-        type="submit"
-        name="intent"
-        value="login"
-        className="flex h-11 w-full items-center justify-center gap-2 rounded-lg border border-sky-900 font-medium text-sky-950 hover:bg-sky-50"
-      >
+      <button type="submit" name="intent" value="login" className={styles.secondary}>
         <Fingerprint size={18} aria-hidden="true" />
-        Try passkey
+        Test shared sign-in
       </button>
-      <button
-        type="submit"
-        name="intent"
-        value="enroll"
-        className="min-h-11 font-medium text-sky-900 underline underline-offset-4 hover:text-sky-700"
-      >
+      <button type="submit" name="intent" value="enroll" className={styles.link}>
         Set up a passkey
       </button>
       <p className="text-xs text-gray-600">

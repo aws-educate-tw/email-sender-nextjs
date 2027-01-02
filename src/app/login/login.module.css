@@ -1,0 +1,147 @@
+.page {
+  display: grid;
+  min-height: 100svh;
+  grid-template-rows: min(48vw, 26svh) 1fr;
+  color: #122341;
+  background-color: #fff;
+}
+
+.scene {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: flex-start;
+  padding: 22px 6%;
+  color: white;
+  background:
+    linear-gradient(160deg, #071c3cf5, transparent 67%),
+    #0c2344 url("/taipei.svg") center -53vw / 100% auto no-repeat;
+}
+
+.panel {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 32px max(22px, 6vw);
+}
+
+.panel h1 {
+  font-weight: 700;
+  font-size: clamp(2rem, 5vw, 2.625rem);
+  line-height: 1.16;
+  letter-spacing: -0.045em;
+}
+
+.panel label {
+  display: block;
+  margin-bottom: 8px;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.panel input {
+  width: 100%;
+  height: 50px;
+  border: 1px solid #bcc8d7;
+  border-radius: 12px;
+  padding-inline: 14px 48px;
+  color: #122341;
+  background-color: #fff;
+  box-shadow: 0 2px 3px #12234105;
+}
+
+.panel input::placeholder {
+  color: #69788f;
+}
+
+.panel input:focus {
+  border-color: #1757a0;
+  outline: 3px solid #d8e9ff;
+  box-shadow: none;
+}
+
+.page :is(a, button):focus-visible {
+  outline: 3px solid #3b82f6;
+  outline-offset: 3px;
+}
+
+.panel button:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.primary,
+.shared,
+.secondary {
+  display: flex;
+  width: 100%;
+  min-height: 50px;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  border-radius: 12px;
+  font-weight: 600;
+  transition: background-color 150ms;
+}
+
+.primary {
+  background: #12345b;
+  color: white;
+}
+
+.primary:hover {
+  background: #184a7f;
+}
+
+.shared {
+  padding: 14px 18px;
+  gap: 14px;
+  text-align: left;
+  background: #102a4e;
+  color: white;
+}
+
+.shared:hover {
+  background: #174272;
+}
+
+.secondary {
+  border: 1px solid #bac7d7;
+  color: #193b65;
+}
+
+.secondary:hover {
+  background: #f1f6fc;
+}
+
+.link {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: #154f8c;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.link:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+@media (min-width: 1024px) {
+  .page {
+    grid-template-columns: 50% 1fr;
+    grid-template-rows: auto;
+  }
+
+  .scene {
+    padding: clamp(36px, 4vw, 72px);
+    background: #0c2344 url("/taipei.svg") center / cover no-repeat;
+  }
+
+  .panel {
+    padding: 48px;
+  }
+}

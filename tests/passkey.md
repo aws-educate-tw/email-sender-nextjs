@@ -7,9 +7,23 @@ passkey is separate from signing in with it.
 
 ## Check before enabling
 
-Run `npm run check` and, on Node 22, `node --experimental-strip-types --test tests/passkey.test.mjs`.
-These tests use local fixtures. PR previews and the live site must keep the
-normal login form and must not start the dev flow.
+Run `npm run check` and, on Node 22, `node --experimental-strip-types --test tests/*.test.mjs`.
+These tests use local fixtures. The live site must keep the password form
+and must never start the dev flow.
+
+On a Netlify deploy preview or Vercel preview, open `/login` on mobile and
+desktop. Use sample values only. Try **Continue with TPET**, the password
+option, an email with an eight-digit code and the sample magic link.
+Expect a local preview message. No credentials, email requests or tokens
+should travel over the network or appear in the URL. The passkey endpoint
+should return 404. Check that the server actions reject preview submissions
+and the API client uses dev even with production environment defaults.
+
+The preview shows the intended order once TPET can establish a session
+through shared sign-in. For now, the published dev site keeps password
+sign-in first. **Test shared sign-in** checks the authentication method
+only. Keep the SCRUM-800 email client and magic link handling separate
+from Cognito managed login.
 
 After review and deployment to the existing dev site, verify the published
 commit on `dev-new`. The Netlify production context here belongs to the

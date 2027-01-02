@@ -119,6 +119,9 @@ export async function submitForm(data: string) {
 }
 
 export async function submitLogin(data: string) {
+  if (process.env.TPET_DEPLOY_PREVIEW === "true") {
+    return { message: "Sign-in is disabled in previews." };
+  }
   const parsedData = JSON.parse(data);
   const validation = loginSchema.safeParse(parsedData);
 
@@ -187,6 +190,9 @@ export async function submitLogout() {
 }
 
 export async function submitChangePassword(data: string) {
+  if (process.env.TPET_DEPLOY_PREVIEW === "true") {
+    return { message: "Password changes are disabled in previews." };
+  }
   const parsedData = JSON.parse(data);
   const validation = changePasswordSchema.safeParse(parsedData);
 
