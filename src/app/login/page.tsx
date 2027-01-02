@@ -4,6 +4,7 @@ import { submitLogin, submitChangePassword } from "@/lib/actions";
 import { showSessionExpiredNotice } from "@/lib/authenticated-fetch";
 import { useRouter } from "next/navigation";
 import { ScanEye } from "lucide-react";
+import PasskeyButtons from "./passkey-buttons";
 
 export default function Page() {
   const router = useRouter();
@@ -121,15 +122,15 @@ export default function Page() {
   };
 
   return (
-    <div className="flex flex-col h-screen justify-center items-center pb-12">
+    <div className="flex min-h-screen flex-col items-center justify-center px-4 pb-12">
       <div className="flex flex-col items-center py-4">
-        <p className="text-4xl font-bold pt-2">Let&apos;s sign in first!</p>
+        <p className="pt-2 text-center text-3xl font-bold sm:text-4xl">Let&apos;s sign in first!</p>
         <p className="text-gray-500 italic">Welcome to TPET</p>
       </div>
       <form
         onSubmit={session || verificationRequired ? onSubmitNewPassword : onSubmit}
         ref={ref}
-        className="min-w-80 "
+        className="w-full max-w-80"
       >
         <div className="flex flex-col gap-3">
           <div className="">
@@ -241,6 +242,7 @@ export default function Page() {
           </button>
         </div>
       </form>
+      {!session && !verificationRequired && !isSubmitting && <PasskeyButtons />}
     </div>
   );
 }
