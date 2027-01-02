@@ -3,6 +3,7 @@ import { authenticatedFetch } from "@/lib/authenticated-fetch";
 import EmailDetailsDropdown from "@/app/ui/email-details-dropdown";
 import EmailDetailsTable, { EmailDetail } from "@/app/ui/email-details-table";
 import EmailDetailsTableSkeleton from "@/app/ui/skeleton/email-details-table-skeleton";
+import { OpenRate, type OpenSummary } from "@/app/ui/email-open-tracking";
 import EmailTotalSummary from "@/app/ui/email-total-summary";
 import ExportConfirmationModal from "@/app/ui/export-confirmation-modal";
 import { ChevronDown, ChevronUp, Search, Download } from "lucide-react";
@@ -63,6 +64,7 @@ interface EmailDetailedDataType {
 }
 
 interface EmailsResponse {
+  open_summary?: OpenSummary | null;
   data: EmailDetail[];
   pagination: {
     page: number;
@@ -75,6 +77,7 @@ interface EmailsResponse {
 }
 
 export default function Page({ params }: PageProps) {
+  const [openSummary, setOpenSummary] = useState<OpenSummary | null>(null);
   const [allEmails, setAllEmails] = useState<EmailDetail[]>([]);
   const [emailDetailedData, setDetailedData] = useState<EmailDetailedDataType | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
@@ -206,11 +209,14 @@ export default function Page({ params }: PageProps) {
     setErrorMessage("");
     setSelectedRows({});
     setAllEmails([]);
+    setOpenSummary(null);
     fetchEmails(params.runId, "ALL", 0, selectedStatus)
       .then(result => {
         if (!active) return;
-        if (result) setAllEmails(result.data);
-        else setErrorMessage("You do not have access to this email history.");
+        if (result) {
+          setAllEmails(result.data);
+          setOpenSummary(result.open_summary ?? null);
+        } else setErrorMessage("You do not have access to this email history.");
       })
       .catch(() => {
         if (active) setErrorMessage("Could not load email history. Try again later.");
@@ -280,8 +286,8 @@ export default function Page({ params }: PageProps) {
         <p className="text-4xl font-bold pt-2">Email Sending Details</p>
         <div className="flex justify-between items-center w-full pb-4">
           <p className="text-sm leading-6 text-gray-600">
-            Mail apps can preload or block tracking images. Open signals cannot confirm that someone
-            read the email. All times are local.
+            We estimate opens when a small image loads. Mail apps can preload or block images, so we
+            can’t confirm who read an email. Times are local.
           </p>
           <div className="h-10"></div>
         </div>
@@ -302,6 +308,7 @@ export default function Page({ params }: PageProps) {
       </div>
 
       <div className="flex flex-col border rounded-md shadow-md bg-white w-full mx-auto mb-6">
+        {openSummary && <OpenRate summary={openSummary} />}
         <div className="flex flex-wrap justify-between items-center py-4 px-4 gap-4">
           {/* Selected recipients */}
           <div className="flex-grow">

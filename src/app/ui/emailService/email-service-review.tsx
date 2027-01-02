@@ -317,9 +317,9 @@ export default function EmailServiceReview({ emailData, onSubmit }: ReviewProps)
                         automatically.
                       </strong>
                     )}
-                    Add a small tracking image to each email. Email History shows when it first
-                    loads. Mail apps can preload or block images, so this cannot confirm that
-                    someone read the email.
+                    Add a small tracking image to each email. Email History shows the first and
+                    latest loads, how often the image loaded, and the estimated open rate. Mail apps
+                    can preload or block images, so this cannot confirm that someone read the email.
                   </>
                 )}
               </p>

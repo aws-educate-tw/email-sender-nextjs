@@ -1,5 +1,10 @@
 {
   "github": {
     "enabled": true
+  },
+  "git": {
+    "deploymentEnabled": {
+      "feature/SCRUM-145-email-open-tracking": false
+    }
   }
 }
